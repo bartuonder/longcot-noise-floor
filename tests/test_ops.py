@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import sys
 import urllib.error
 from datetime import timedelta
@@ -214,3 +215,12 @@ def test_data_check(tmp_path):
     summary["splits"]["b"] = {"parquet_sha256": "0"}
     (tmp_path / "s.json").write_text(json.dumps(summary))
     assert mismatches(tmp_path, tmp_path / "s.json") == ["b"]
+
+
+def test_only_the_ledger_may_differ_at_launch(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "cost_ledger.csv").write_text("x")
+    assert launcher.uncommitted(tmp_path) == ""
+    (tmp_path / "code.py").write_text("x")
+    assert "code.py" in launcher.uncommitted(tmp_path)

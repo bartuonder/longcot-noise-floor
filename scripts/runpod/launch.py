@@ -18,7 +18,6 @@ from scripts.jobs import Job
 from scripts.runpod.api import RunPod
 from scripts.runpod.ledger import BUDGET_USD, Entry, Ledger, utc_now
 from src.common.config import load_config
-from src.common.meta import git_state
 
 IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 # Torch 2.8.0 wheels are built against CUDA 12.8.
@@ -72,20 +71,24 @@ def redacted(spec: dict) -> dict:
 
 
 def ssh_options(key: Path) -> list[str]:
-    return ["-i", str(key), "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=20"]
+    options = ["StrictHostKeyChecking=accept-new", "ConnectTimeout=20", "BatchMode=yes"]
+    return ["-i", str(key), *(part for option in options for part in ("-o", option))]
 
 
 def wait_for_ssh(api: RunPod, pod_id: str, key: Path, *, minutes: float = 15) -> dict:
     deadline = time.monotonic() + minutes * 60
+    last_error = "no SSH endpoint yet"
     while time.monotonic() < deadline:
         pod = api.get_pod(pod_id)
         endpoint = (pod.get("ssh") or {}).get("direct")
         if pod["status"] == "RUNNING" and endpoint:
             probe = [*ssh_command(endpoint, key), "true"]
-            if subprocess.run(probe, capture_output=True).returncode == 0:
+            done = subprocess.run(probe, capture_output=True, text=True)
+            if done.returncode == 0:
                 return endpoint
+            last_error = done.stderr.strip()[-200:]
         time.sleep(15)
-    raise TimeoutError(f"pod {pod_id} did not accept SSH within {minutes} minutes")
+    raise TimeoutError(f"pod {pod_id}: no SSH within {minutes} minutes ({last_error})")
 
 
 def ssh_command(endpoint: dict, key: Path) -> list[str]:
@@ -120,8 +123,8 @@ def send_code(
     selected = shlex.quote(" ".join(environments))
     remote = (
         "rm -rf /root/repo && git clone -q /root/code.bundle /root/repo && cd /root/repo && "
-        f"ENVIRONMENTS={selected} nohup sh scripts/pod/bootstrap.sh {job} {VOLUME_MOUNT} "
-        "> /root/bootstrap.log 2>&1 < /dev/null &"
+        f"{{ ENVIRONMENTS={selected} nohup sh scripts/pod/bootstrap.sh {job} {VOLUME_MOUNT} "
+        "> /root/bootstrap.log 2>&1 < /dev/null & }"
     )
     subprocess.run([*ssh_command(endpoint, key), remote], check=True)
 
@@ -169,6 +172,13 @@ def launch(
     return pod["id"]
 
 
+def uncommitted(repo: Path) -> str:
+    """Changes that would not reach the pod; the cost ledger changes on every launch."""
+    command = ["git", "status", "--porcelain", "--", ".", f":(exclude){LEDGER.as_posix()}"]
+    done = subprocess.run(command, cwd=repo, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", type=Path)
@@ -206,7 +216,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if not args.confirm:
         print("dry run: nothing was created (pass --confirm after approval)")
         return
-    if git_state(repo)["dirty"]:
+    if uncommitted(repo):
         raise SystemExit("working tree is not clean; the pod only receives committed code")
     if not public.exists():
         raise SystemExit(f"no public key at {public}")
