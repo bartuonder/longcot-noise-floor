@@ -9,7 +9,7 @@ from scripts import storage
 from scripts.checksums import write_manifest
 from scripts.jobs import Job
 from scripts.pod import supervisor
-from scripts.pod.leave import VERIFIED_MARKER, upload_until_verified
+from scripts.pod.leave import VERIFIED_MARKER, snapshot_logs, upload_until_verified
 from scripts.pod.terminate import stop_self
 from scripts.runpod import orchestrate
 from scripts.runpod.launch import start_script
@@ -115,6 +115,13 @@ def test_upload_is_retried_until_it_is_verified():
 
     assert upload_until_verified(upload, sleep=waits.append) == 7
     assert waits == [30, 60]
+
+
+def test_an_unreadable_bootstrap_log_does_not_block_the_upload(tmp_path):
+    run = run_directory(tmp_path)
+    snapshot_logs(run, tmp_path)  # a directory cannot be copied as a file
+    assert (run / "telemetry.csv").read_text() == "gpu_log.csv"
+    assert not (run / "logs" / "bootstrap.log").exists()
 
 
 def leave(tmp_path, monkeypatch, hub, after="delete"):

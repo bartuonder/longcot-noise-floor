@@ -1,5 +1,6 @@
 """Upload the run, verify it, and only then remove the pod."""
 
+import contextlib
 import json
 import logging
 import shutil
@@ -17,12 +18,15 @@ VERIFIED_MARKER = "UPLOAD_VERIFIED"
 
 
 def snapshot_logs(out_dir: Path, bootstrap_log: Path) -> None:
-    """Copy files that are still being written, so their upload can be verified."""
+    """Copy files that are still being written, so their upload can be verified.
+
+    A missing or unreadable bootstrap log must not block the upload.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     if (out_dir / "gpu_log.csv").exists():
         shutil.copyfile(out_dir / "gpu_log.csv", out_dir / "telemetry.csv")
-    if bootstrap_log.exists():
-        (out_dir / "logs").mkdir(exist_ok=True)
+    (out_dir / "logs").mkdir(exist_ok=True)
+    with contextlib.suppress(OSError):
         shutil.copyfile(bootstrap_log, out_dir / "logs" / "bootstrap.log")
 
 
