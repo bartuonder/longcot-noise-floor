@@ -2,3 +2,4 @@ pod_id,purpose,gpu,price_per_hour,max_hours,started_at,ended_at,fixed_usd,hours,
 nvrejrmxokpti5,watchdog-test,NVIDIA A40,0.59,0.1,2026-12-07T14:04:54+00:00,2026-12-07T14:11:03+00:00,0.0,0.1025,0.0605,0.0605
 bsi9ticzquep11,bench-a40: training throughput and memory,NVIDIA A40,0.59,0.9375,2026-12-07T14:11:58+00:00,2026-12-07T14:46:41+00:00,0.0,0.5786,0.3414,0.4019
 0sq4j93mm8iasy,base-eval: base model evaluation,NVIDIA A40,0.59,1.25,2026-12-07T15:05:42+00:00,2026-12-07T16:09:59+00:00,0.0,1.0714,0.6321,1.034
+x0hg0r05x2z0ul,watchdog-test,NVIDIA A40,0.59,0.1,2026-12-07T16:19:00+00:00,2026-12-07T16:25:07+00:00,0.0,0.1019,0.0601,1.0941
