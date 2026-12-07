@@ -1,0 +1,91 @@
+"""Quantization measurements without a GPU or llm-compressor."""
+
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from eval.benchmarks import Question
+from eval.generate import Completion, StubGenerator
+from scripts.report.runs import find_evaluations
+from scripts.tables import read_csv
+from serve import evaluate, quant_report, quantize
+from src.train.data import Example
+
+
+class Tokenizer:
+    def apply_chat_template(self, messages, **kwargs):
+        return [len(messages[-1]["content"]), 1, 2]
+
+
+def test_variant_evaluation_writes_what_the_analysis_reads(tmp_path):
+    questions = [Question(f"q{i}", "x" * (i + 1), "2") for i in range(500)]
+    reply = Completion([5, 151645], r"<think>a</think> \boxed{2}", "stop")
+    summary = evaluate.evaluate_variant(
+        StubGenerator(lambda request: reply),
+        Tokenizer(),
+        questions,
+        model_id="base-0.5b.fp8",
+        out_dir=tmp_path / "job" / "generations",
+        samples=8,
+    )
+    assert summary["accuracy"] == 1.0
+    folder = tmp_path / "job" / "generations" / "base-0.5b.fp8"
+    assert read_csv(folder / "timing.csv")[0]["new_samples"] == "4000"
+    (folder / "meta.json").write_text(
+        json.dumps({"seeds": {"eval_base": 0}, "hardware": {"gpus": ["G"], "pod_id": "p"}})
+    )
+    assert [k.model_id for k in find_evaluations(tmp_path)] == ["base-0.5b.fp8"]
+
+    (folder / "timing.csv").write_text(
+        "benchmark,new_samples,new_tokens,seconds\nmath500,4000,8000,3600\n"
+    )
+    log = (
+        "Model loading took 0.5 GiB and 1.0 seconds\n"
+        "Available KV cache memory: 10.00 GiB\nGPU KV cache size: 1,638,400 tokens\n"
+    )
+    row = quant_report.variant_row(folder, log, price_per_hour=2.0)
+    assert (row["model_id"], row["scheme"]) == ("base-0.5b", "fp8")
+    assert row["samples_per_question"] == 8
+    assert row["weight_gib"] == 0.5 and row["sequences_of_16384_tokens"] == 100
+    assert row["usd_per_1000_correct"] == 0.5
+
+
+def test_nll_is_binned_by_position_in_the_response():
+    example = Example([10, 11, 12, 13, 14, 15], prompt_length=2)
+    entries = [None] + [
+        {token: SimpleNamespace(logprob=-float(i)), 99: SimpleNamespace(logprob=0.0)}
+        for i, token in enumerate(example.input_ids[1:], start=1)
+    ]
+    rows = evaluate.nll_by_position([entries], [example], bin_size=3)
+    assert [(r["position_from"], r["tokens"]) for r in rows] == [(0, 3), (3, 1)]
+    assert rows[0]["mean_nll"] == pytest.approx(3.0)
+    assert math.isclose(rows[1]["mean_nll"], 5.0)
+    with pytest.raises(ValueError, match="log probabilities"):
+        evaluate.nll_by_position([entries[:-1]], [example])
+
+
+def test_calibration_traces_are_truncated_and_hashed(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "subset.parquet"
+    pq.write_table(pa.table({"input_ids": [[1, 2, 3, 4], [5, 6]], "prompt_length": [1, 1]}), path)
+    rows = quantize.calibration_ids(path, samples=5, max_length=3)
+    assert rows == [[1, 2, 3], [5, 6]]
+    assert quantize.digest(rows) != quantize.digest(rows[:1])
+
+
+def test_quant_environment_modules_import_without_optional_packages():
+    """The quant environment has no scipy, math-verify or matplotlib."""
+    block = "import sys; sys.modules['scipy'] = sys.modules['matplotlib'] = None; "
+    block += "sys.modules['math_verify'] = None; "
+    command = [sys.executable, "-c", block + "import serve.quantize"]
+    done = subprocess.run(
+        command, cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=300
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
