@@ -2,6 +2,7 @@
 
 import argparse
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -158,6 +159,101 @@ def lr_pilot_job(gpu_type: str, hours: float) -> Job:
     )
 
 
+@dataclass(frozen=True)
+class Run:
+    run_id: str
+    method: str
+    subset: int
+    seed: int
+    base: str = "base-0.5b"
+    hours: float = 0.0
+    replicates: tuple[int, ...] = ()
+
+
+# Estimates from the A40 pilots: training at the measured tokens per second, plus an
+# allowance for evaluating long answers (base answers took 0.35 h per model).
+HOURS = {"full": 5.7, "lora": 6.2, "lora-1.5b": 12.2}
+REPLICATE_HOURS = 0.7
+
+
+def run_matrix() -> list[Run]:
+    """The preregistered runs; the first one is launched alone as a health check."""
+    runs = []
+    for method in ("lora", "full"):
+        for subset in (1, 2, 3):
+            for seed in (1, 2):
+                run = Run(f"{method}-d{subset}-t{seed}", method, subset, seed, hours=HOURS[method])
+                runs.append(run)
+        runs.append(Run(f"{method}-d1-t1-repeat", method, 1, 1, hours=HOURS[method]))
+    # Full subset 1 / seed 1 is evaluated three more times to measure evaluation noise.
+    first_full = next(i for i, r in enumerate(runs) if r.run_id == "full-d1-t1")
+    runs[first_full] = replace(
+        runs[first_full],
+        replicates=(1, 2, 3),
+        hours=HOURS["full"] + 3 * REPLICATE_HOURS,
+    )
+    runs.append(Run("lora-1.5b-d1-t1", "lora", 1, 1, "base-1.5b", HOURS["lora-1.5b"]))
+    return runs
+
+
+def training_job(run: Run, gpu_type: str, *, gpu_tests: bool = False) -> Job:
+    model, revision = BASE_MODELS[run.base]
+    # A merged LoRA model is rebuilt from base and adapter, so it is not uploaded.
+    served = "{out}/model" if run.method == "full" else "{volume}/served/" + run.run_id
+    stages = [
+        Stage(
+            name="check-data",
+            command=[TRAIN_PYTHON, "-m", "scripts.check_data", "{volume}/data"],
+        )
+    ]
+    if gpu_tests:
+        tests = ["tests/test_gpu_packing.py", "tests/test_train.py"]
+        stages.append(
+            Stage(
+                name="gpu-tests",
+                command=[TRAIN_PYTHON, "-m", "pytest", "-m", "gpu", "-v", "-s", *tests],
+            )
+        )
+    train = train_stage(
+        "train",
+        run.method,
+        run_id=run.run_id,
+        model=model,
+        model_revision=revision,
+        train_data="{volume}/data/subset" + f"{run.subset}.parquet",
+        seed=run.seed,
+    )
+    export = Stage(
+        name="export",
+        command=[TRAIN_PYTHON, "-m", "src.train.export", "--run", "{out}/train", "--out", served],
+        stall_minutes=30,
+    )
+    stages += [train, export, eval_stage("eval", model=served, model_id=run.run_id)]
+    stages += [
+        eval_stage(
+            f"eval-replicate-{seed}",
+            model=served,
+            model_id=run.run_id,
+            benchmarks=["math500"],
+            base_seed=seed,
+            folder=f"replicate-{seed}",
+        )
+        for seed in run.replicates
+    ]
+    return Job(
+        run_id=run.run_id,
+        purpose="training and evaluation",
+        gpu_type=gpu_type,
+        estimated_hours=run.hours + (0.2 if gpu_tests else 0.0),
+        needs_data=True,
+        stages=[*stages, checksum_stage()],
+    )
+
+
+def training_jobs(gpu_type: str) -> list[Job]:
+    return [training_job(r, gpu_type, gpu_tests=i == 0) for i, r in enumerate(run_matrix())]
+
+
 def write_job(job: Job, folder: Path) -> Path:
     path = folder / f"{job.run_id}.yaml"
     data = job.model_dump(mode="json", exclude_defaults=True)
@@ -180,15 +276,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     pilot = commands.add_parser("lr-pilot")
     pilot.add_argument("--gpu-type", required=True)
     pilot.add_argument("--hours", type=float, required=True)
+    matrix = commands.add_parser("training")
+    matrix.add_argument("--gpu-type", required=True)
     args = parser.parse_args(argv)
     args.out.mkdir(exist_ok=True)
-    if args.kind == "throughput":
-        job = throughput_job(args.gpu_type, args.label, args.hours)
+    if args.kind == "training":
+        jobs = training_jobs(args.gpu_type)
+    elif args.kind == "throughput":
+        jobs = [throughput_job(args.gpu_type, args.label, args.hours)]
     elif args.kind == "lr-pilot":
-        job = lr_pilot_job(args.gpu_type, args.hours)
+        jobs = [lr_pilot_job(args.gpu_type, args.hours)]
     else:
-        job = base_eval_job(args.gpu_type, args.hours)
-    print(write_job(job, args.out))
+        jobs = [base_eval_job(args.gpu_type, args.hours)]
+    for job in jobs:
+        print(write_job(job, args.out))
 
 
 if __name__ == "__main__":

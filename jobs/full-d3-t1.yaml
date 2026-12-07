@@ -1,0 +1,70 @@
+run_id: full-d3-t1
+purpose: training and evaluation
+gpu_type: NVIDIA A40
+estimated_hours: 5.7
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+- name: train
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.main
+  - --config
+  - configs/train/full.yaml
+  - --out
+  - '{out}/train'
+  - --set
+  - train_data={volume}/data/subset3.parquet
+  - validation_data={volume}/data/validation.parquet
+  - seed=1
+  - run_id=full-d3-t1
+  - model=Qwen/Qwen2.5-0.5B-Instruct
+  - model_revision=7ae557604adf67be50417f59c2c2f167def9a775
+  progress:
+  - train/metrics.csv
+- name: export
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{out}/train'
+  - --out
+  - '{out}/model'
+  stall_minutes: 30.0
+- name: eval
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - '{out}/model'
+  - --model-id
+  - full-d3-t1
+  - --out
+  - '{out}/generations'
+  - --base-seed
+  - '0'
+  - --benchmarks
+  - math500
+  - amc23
+  - aime24
+  progress:
+  - generations/full-d3-t1/math500.raw.jsonl
+  - generations/full-d3-t1/amc23.raw.jsonl
+  - generations/full-d3-t1/aime24.raw.jsonl
+  stall_minutes: 20.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
