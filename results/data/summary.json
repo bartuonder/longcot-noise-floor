@@ -1,0 +1,119 @@
+{
+  "dataset": "open-r1/OpenR1-Math-220k",
+  "dataset_revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
+  "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "template_sha256": "e7bf86593a8ffc4df34eaa047644afcfb7134028767f48db47b1147169fcdd74",
+  "pool_seed": 2026,
+  "trace_seed": 2026,
+  "max_length": 16384,
+  "eligible_problems": 162212,
+  "contaminated": {
+    "ngram": 1,
+    "ratio": 3
+  },
+  "examined": 24406,
+  "too_long": 206,
+  "splits": {
+    "validation": {
+      "examples": 200,
+      "total_tokens": 869386,
+      "target_tokens": 841386,
+      "length_percentiles": {
+        "0": 736,
+        "25": 1884,
+        "50": 3246,
+        "75": 5979,
+        "95": 11652,
+        "99": 14187,
+        "100": 16089
+      },
+      "sources": {
+        "amc_aime": 1,
+        "aops_forum": 9,
+        "cn_contest": 9,
+        "cn_k12": 115,
+        "olympiads": 66
+      },
+      "ids_sha256": "f855053676f6628aceb83f8d9f4a671d8d29412957c6ac5554d0a0a8d87c2b34",
+      "parquet_sha256": "03397194d8d2fcfc5acfe9bff9fce86f0d2ec76b174eeb93d2413e22fc6cab5a"
+    },
+    "subset1": {
+      "examples": 8000,
+      "total_tokens": 35204102,
+      "target_tokens": 34127419,
+      "length_percentiles": {
+        "0": 414,
+        "25": 2000,
+        "50": 3398,
+        "75": 5719,
+        "95": 11491,
+        "99": 15112,
+        "100": 16342
+      },
+      "sources": {
+        "amc_aime": 65,
+        "aops_forum": 326,
+        "cn_contest": 597,
+        "cn_k12": 4494,
+        "inequalities": 44,
+        "number_theory": 12,
+        "olympiads": 2440,
+        "olympiads_ref": 22
+      },
+      "ids_sha256": "ea0e4391a4ca7324065635fccf1f7223f741bb8c710894120c66b8703aba8446",
+      "parquet_sha256": "dd051a7643215fc0230f142d18280cd0639efe00545ec937a64a248a632cb77b"
+    },
+    "subset2": {
+      "examples": 8000,
+      "total_tokens": 35319177,
+      "target_tokens": 34239172,
+      "length_percentiles": {
+        "0": 323,
+        "25": 1990,
+        "50": 3374,
+        "75": 5751,
+        "95": 11588,
+        "99": 15116,
+        "100": 16381
+      },
+      "sources": {
+        "amc_aime": 59,
+        "aops_forum": 339,
+        "cn_contest": 585,
+        "cn_k12": 4517,
+        "inequalities": 48,
+        "number_theory": 16,
+        "olympiads": 2417,
+        "olympiads_ref": 19
+      },
+      "ids_sha256": "4ecd71aa8bc1524d3dce7859aa1de84f50a5cb86e12d2ec0704cbcbd0fce7e68",
+      "parquet_sha256": "080aef7af80bd3d1351ee0c481223b932ecf4846a8a653031e17dbd8bb7c43d1"
+    },
+    "subset3": {
+      "examples": 8000,
+      "total_tokens": 34907440,
+      "target_tokens": 33836563,
+      "length_percentiles": {
+        "0": 328,
+        "25": 1978,
+        "50": 3314,
+        "75": 5690,
+        "95": 11477,
+        "99": 15089,
+        "100": 16367
+      },
+      "sources": {
+        "amc_aime": 47,
+        "aops_forum": 319,
+        "cn_contest": 549,
+        "cn_k12": 4640,
+        "inequalities": 43,
+        "number_theory": 16,
+        "olympiads": 2361,
+        "olympiads_ref": 25
+      },
+      "ids_sha256": "d8084c0bcd88e2aba539cf9face25e69db94cbabf3021e515f234d9790e215f9",
+      "parquet_sha256": "79ca075a2a5c3b431a3edd5f04787bbdf0bdcf7ec4f4ee9258672103600baf4d"
+    }
+  }
+}
