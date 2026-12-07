@@ -1,0 +1,154 @@
+"""Generate the job files so the run matrix is written down in one place."""
+
+import argparse
+from collections.abc import Sequence
+from pathlib import Path
+
+import yaml
+
+from scripts.jobs import Job, Stage
+
+BASE_MODELS = {
+    "base-0.5b": ("Qwen/Qwen2.5-0.5B-Instruct", "7ae557604adf67be50417f59c2c2f167def9a775"),
+    "base-1.5b": ("Qwen/Qwen2.5-1.5B-Instruct", "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"),
+}
+BENCHMARKS = ("math500", "amc23", "aime24")
+TRAIN_PYTHON = "{venvs}/train/bin/python"
+VLLM_PYTHON = "{venvs}/vllm/bin/python"
+
+
+def eval_stage(
+    name: str,
+    *,
+    model: str,
+    model_id: str,
+    revision: str | None = None,
+    benchmarks: Sequence[str] = BENCHMARKS,
+    base_seed: int = 0,
+    folder: str = "generations",
+) -> Stage:
+    command = [VLLM_PYTHON, "-m", "eval.main", "--model", model, "--model-id", model_id]
+    if revision:
+        command += ["--revision", revision]
+    command += ["--out", "{out}/" + folder, "--base-seed", str(base_seed)]
+    command += ["--benchmarks", *benchmarks]
+    progress = [f"{folder}/{model_id}/{b}.raw.jsonl" for b in benchmarks]
+    return Stage(name=name, command=command, progress=progress, stall_minutes=20)
+
+
+def checksum_stage() -> Stage:
+    return Stage(
+        name="checksums",
+        command=[TRAIN_PYTHON, "-m", "scripts.checksums", "write", "{out}"],
+        stall_minutes=30,
+    )
+
+
+def base_eval_job(gpu_type: str, hours: float) -> Job:
+    stages = [
+        eval_stage(f"eval-{model_id}", model=model, revision=revision, model_id=model_id)
+        for model_id, (model, revision) in BASE_MODELS.items()
+    ]
+    model, revision = BASE_MODELS["base-0.5b"]
+    # Independent sampling seeds to check the evaluation noise estimate.
+    stages += [
+        eval_stage(
+            f"eval-replicate-{seed}",
+            model=model,
+            revision=revision,
+            model_id="base-0.5b",
+            benchmarks=["math500"],
+            base_seed=seed,
+            folder=f"replicate-{seed}",
+        )
+        for seed in (1, 2, 3)
+    ]
+    return Job(
+        run_id="base-eval",
+        purpose="base model evaluation",
+        gpu_type=gpu_type,
+        estimated_hours=hours,
+        stages=[*stages, checksum_stage()],
+        grace_minutes=30,
+    )
+
+
+def train_stage(name: str, config: str, **overrides: object) -> Stage:
+    settings = {
+        "train_data": "{volume}/data/subset1.parquet",
+        "validation_data": "{volume}/data/validation.parquet",
+        "seed": 1,
+    } | overrides
+    command = [TRAIN_PYTHON, "-m", "src.train.main", "--config", f"configs/train/{config}.yaml"]
+    command += ["--out", "{out}/" + name, "--set"]
+    command += [f"{key}={value}" for key, value in settings.items()]
+    return Stage(name=name, command=command, progress=[f"{name}/metrics.csv"])
+
+
+def throughput_job(gpu_type: str, label: str, hours: float) -> Job:
+    """Short runs of the real training path to compare GPU types and check memory."""
+    short = {"stop_after_steps": 40, "checkpoint_minutes": 1000, "validate_every": 1000}
+    lora = short | {"optim.learning_rate": 1e-4}
+    large, revision = BASE_MODELS["base-1.5b"]
+    stages = [
+        Stage(
+            name="check-data",
+            command=[TRAIN_PYTHON, "-m", "scripts.check_data", "{volume}/data"],
+        ),
+        Stage(
+            name="gpu-tests",
+            command=[TRAIN_PYTHON, "-m", "pytest", "tests/test_gpu_packing.py", "-v"],
+        ),
+        train_stage("full", "full", run_id="bench-full", **short),
+        train_stage("lora", "lora", run_id="bench-lora", **lora),
+        train_stage(
+            "lora-1.5b",
+            "lora",
+            run_id="bench-lora-1.5b",
+            model=large,
+            model_revision=revision,
+            **lora,
+        ),
+        checksum_stage(),
+    ]
+    return Job(
+        run_id=f"bench-{label}",
+        purpose="training throughput and memory",
+        gpu_type=gpu_type,
+        estimated_hours=hours,
+        needs_data=True,
+        environments=["train"],
+        stages=stages,
+        grace_minutes=10,
+    )
+
+
+def write_job(job: Job, folder: Path) -> Path:
+    path = folder / f"{job.run_id}.yaml"
+    data = job.model_dump(mode="json", exclude_defaults=True)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, width=100), encoding="utf-8")
+    return path
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=Path("jobs"))
+    commands = parser.add_subparsers(dest="kind", required=True)
+    bench = commands.add_parser("throughput")
+    bench.add_argument("--gpu-type", required=True)
+    bench.add_argument("--label", required=True)
+    bench.add_argument("--hours", type=float, required=True)
+    base = commands.add_parser("base-eval")
+    base.add_argument("--gpu-type", required=True)
+    base.add_argument("--hours", type=float, required=True)
+    args = parser.parse_args(argv)
+    args.out.mkdir(exist_ok=True)
+    if args.kind == "throughput":
+        job = throughput_job(args.gpu_type, args.label, args.hours)
+    else:
+        job = base_eval_job(args.gpu_type, args.hours)
+    print(write_job(job, args.out))
+
+
+if __name__ == "__main__":
+    main()

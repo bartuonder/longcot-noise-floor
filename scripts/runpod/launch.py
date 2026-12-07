@@ -1,0 +1,227 @@
+"""Start one pod for one job. Prints the plan and does nothing without --confirm.
+
+The pod removes itself after 1.25 times the approved hours even if everything
+else fails: the timer is part of the container start command.
+"""
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import tempfile
+import time
+from collections.abc import Sequence
+from pathlib import Path
+
+from scripts.jobs import Job
+from scripts.runpod.api import RunPod
+from scripts.runpod.ledger import BUDGET_USD, Entry, Ledger, utc_now
+from src.common.config import load_config
+from src.common.meta import git_state
+
+IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
+# Torch 2.8.0 wheels are built against CUDA 12.8.
+MIN_CUDA = "12.8"
+LEDGER = Path("results/cost_ledger.csv")
+VOLUME_MOUNT = "/workspace"
+SECRET_VARIABLES = ("HF_TOKEN", "WANDB_API_KEY")
+
+
+def start_script(max_hours: float) -> str:
+    """Delete the pod after `max_hours`, retrying forever; then boot the image."""
+    delete = (
+        'runpodctl pod delete "$RUNPOD_POD_ID"'
+        ' || runpodctl remove pod "$RUNPOD_POD_ID"'
+        ' || curl -fsS -X DELETE -H "Authorization: Bearer $RUNPOD_API_KEY"'
+        ' "https://api.runpod.io/v2/pods/$RUNPOD_POD_ID"'
+    )
+    seconds = int(max_hours * 3600)
+    return f"( sleep {seconds}; while true; do {delete}; sleep 60; done ) & exec /start.sh"
+
+
+def pod_spec(
+    job: Job,
+    *,
+    public_key: str,
+    volume_id: str | None,
+    data_center: str | None,
+    environment: dict[str, str],
+) -> dict:
+    spec = {
+        "name": job.run_id,
+        "image": IMAGE,
+        "cloud": "SECURE",
+        "gpu": {"id": job.gpu_type, "count": job.gpu_count, "minCudaVersion": MIN_CUDA},
+        "disk": job.disk_gb,
+        "ports": ["22/tcp"],
+        "env": {"PUBLIC_KEY": public_key, **environment},
+        "entrypoint": ["/bin/bash", "-c"],
+        "cmd": [start_script(job.max_hours)],
+    }
+    if volume_id:
+        spec["mounts"] = {"network": [{"volumeId": volume_id, "path": VOLUME_MOUNT}]}
+    if data_center:
+        spec["dataCenterIds"] = [data_center]
+    return spec
+
+
+def redacted(spec: dict) -> dict:
+    hidden = {k: "<set>" for k in spec["env"] if k != "PUBLIC_KEY"}
+    return spec | {"env": spec["env"] | hidden}
+
+
+def ssh_options(key: Path) -> list[str]:
+    return ["-i", str(key), "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=20"]
+
+
+def wait_for_ssh(api: RunPod, pod_id: str, key: Path, *, minutes: float = 15) -> dict:
+    deadline = time.monotonic() + minutes * 60
+    while time.monotonic() < deadline:
+        pod = api.get_pod(pod_id)
+        endpoint = (pod.get("ssh") or {}).get("direct")
+        if pod["status"] == "RUNNING" and endpoint:
+            probe = [*ssh_command(endpoint, key), "true"]
+            if subprocess.run(probe, capture_output=True).returncode == 0:
+                return endpoint
+        time.sleep(15)
+    raise TimeoutError(f"pod {pod_id} did not accept SSH within {minutes} minutes")
+
+
+def ssh_command(endpoint: dict, key: Path) -> list[str]:
+    target = f"{endpoint['username']}@{endpoint['host']}"
+    return ["ssh", *ssh_options(key), "-p", str(endpoint["port"]), target]
+
+
+def send_code(
+    endpoint: dict,
+    key: Path,
+    repo: Path,
+    job_path: Path,
+    *,
+    environments: Sequence[str],
+    data_dir: Path | None = None,
+) -> None:
+    """Copy a git bundle of HEAD (and the data) and start the bootstrap script."""
+    target = f"{endpoint['username']}@{endpoint['host']}"
+    with tempfile.TemporaryDirectory() as folder:
+        bundle = Path(folder) / "code.bundle"
+        subprocess.run(
+            ["git", "bundle", "create", str(bundle), "HEAD", "--tags"], cwd=repo, check=True
+        )
+        copy = ["scp", *ssh_options(key), "-P", str(endpoint["port"])]
+        subprocess.run([*copy, str(bundle), f"{target}:/root/code.bundle"], check=True)
+    if data_dir:
+        make = f"mkdir -p {VOLUME_MOUNT}/data"
+        subprocess.run([*ssh_command(endpoint, key), make], check=True)
+        files = [str(p) for p in sorted(data_dir.glob("*.parquet"))]
+        subprocess.run([*copy, *files, f"{target}:{VOLUME_MOUNT}/data/"], check=True)
+    job = shlex.quote(job_path.resolve().relative_to(repo.resolve()).as_posix())
+    selected = shlex.quote(" ".join(environments))
+    remote = (
+        "rm -rf /root/repo && git clone -q /root/code.bundle /root/repo && cd /root/repo && "
+        f"ENVIRONMENTS={selected} nohup sh scripts/pod/bootstrap.sh {job} {VOLUME_MOUNT} "
+        "> /root/bootstrap.log 2>&1 < /dev/null &"
+    )
+    subprocess.run([*ssh_command(endpoint, key), remote], check=True)
+
+
+def launch(
+    job: Job,
+    job_path: Path,
+    *,
+    api: RunPod,
+    ledger: Ledger,
+    spec: dict,
+    key: Path,
+    price_per_hour: float,
+    repo: Path,
+) -> str:
+    ledger.check_budget(price_per_hour, job.max_hours)
+    pod = api.create_pod(spec)
+    actual = float(pod.get("cost") or price_per_hour)
+    ledger.add(
+        Entry(
+            pod_id=pod["id"],
+            purpose=f"{job.run_id}: {job.purpose}",
+            gpu=job.gpu_type,
+            price_per_hour=actual,
+            max_hours=job.max_hours,
+            started_at=utc_now().isoformat(timespec="seconds"),
+        )
+    )
+    try:
+        if actual > price_per_hour * 1.001:
+            raise RuntimeError(f"price ${actual}/h is above the approved ${price_per_hour}/h")
+        data_dir = repo / "data/processed" if job.needs_data else None
+        send_code(
+            wait_for_ssh(api, pod["id"], key),
+            key,
+            repo,
+            job_path,
+            environments=job.environments,
+            data_dir=data_dir,
+        )
+    except BaseException:
+        api.terminate_pod(pod["id"])
+        ledger.close(pod["id"])
+        raise
+    return pod["id"]
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("job", type=Path)
+    parser.add_argument("--price", type=float, required=True, help="approved USD per hour")
+    parser.add_argument("--ssh-key", type=Path, default=Path.home() / ".ssh/longcot_ed25519")
+    parser.add_argument("--volume-id")
+    parser.add_argument("--data-center")
+    parser.add_argument("--confirm", action="store_true", help="really create the pod")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
+    repo = Path.cwd()
+    job = load_config(args.job, Job)
+    ledger = Ledger(LEDGER)
+    public = args.ssh_key.with_name(args.ssh_key.name + ".pub")
+    environment = {k: os.environ[k] for k in SECRET_VARIABLES if os.environ.get(k)}
+    environment["IMAGE_DIGEST"] = IMAGE
+    environment["POD_PRICE_PER_HOUR"] = str(args.price)
+    spec = pod_spec(
+        job,
+        public_key=public.read_text().strip() if public.exists() else "<missing>",
+        volume_id=args.volume_id,
+        data_center=args.data_center,
+        environment=environment,
+    )
+    ledger.check_budget(args.price, job.max_hours)
+    print(json.dumps(redacted(spec), indent=2))
+    print(
+        f"estimate ${args.price * job.estimated_hours:.2f}, "
+        f"at most ${args.price * job.max_hours:.2f}; "
+        f"committed so far ${ledger.committed():.2f} of ${BUDGET_USD:.0f}"
+    )
+    if not args.confirm:
+        print("dry run: nothing was created (pass --confirm after approval)")
+        return
+    if git_state(repo)["dirty"]:
+        raise SystemExit("working tree is not clean; the pod only receives committed code")
+    if not public.exists():
+        raise SystemExit(f"no public key at {public}")
+    pod_id = launch(
+        job,
+        args.job,
+        api=RunPod.from_env(),
+        ledger=ledger,
+        spec=spec,
+        key=args.ssh_key,
+        price_per_hour=args.price,
+        repo=repo,
+    )
+    print(f"started pod {pod_id}")
+
+
+if __name__ == "__main__":
+    main()

@@ -14,6 +14,7 @@ data/cache/
 data/processed/
 results/**/checkpoints/
 results/generations/
+results/runs/
 *.safetensors
 *.bin
 *.pt
