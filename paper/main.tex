@@ -1,0 +1,164 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% Every number below comes from generated files; see scripts/report/.
+\input{generated/numbers.tex}
+\newcommand{\figureif}[2]{\IfFileExists{generated/#1}{%
+  \begin{figure}[t]\centering\includegraphics[max width=\linewidth]{generated/#1}%
+  \caption{#2}\end{figure}}{}}
+\usepackage[export]{adjustbox}
+\newcommand{\tableif}[2]{\IfFileExists{generated/#1}{%
+  \begin{table}[ht]\centering\small\adjustbox{max width=\linewidth}{\input{generated/#1}}%
+  \caption{#2}\end{table}}{}}
+
+\title{Long Chain-of-Thought Degradation in Small Models:\\
+How Much Is Seed Noise, Truncation, and Adapter Choice?}
+\author{Bartu \"Onder\\ Independent Researcher}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Fine-tuning small instruction-tuned models on long chain-of-thought traces has been
+reported to lower their math accuracy. We replicate this setting on Qwen2.5-0.5B-Instruct
+with several data subsets and training seeds, for full fine-tuning and LoRA, with the
+questions and decision rules fixed in advance. Verdicts of the preregistered rules:
+degradation, \VerdictOne{}; run-to-run variation above evaluation noise, \VerdictTwo{};
+LoRA degrading less, \VerdictThree{}; share of the loss due to truncation, \VerdictFour{}.
+This is a small replication study and proposes no new method.
+\end{abstract}
+
+\section{Introduction}
+Luo et al.~\cite{luo2025valley} report that small models lose accuracy after supervised
+fine-tuning on a limited set of long reasoning traces, together with much longer responses.
+The study reports no repeated runs or variance. We ask: does the degradation appear again
+(RQ1); is the variation between training runs larger than evaluation noise, and could a
+single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
+how much of the loss is explained by responses that do not finish (RQ4); what does a
+correct answer cost, and does quantization hurt long answers more (RQ5); and is the effect
+smaller in a larger model (RQ6, exploratory, one run).
+
+\section{Related work}
+Evaluation of math reasoning is sensitive to sampling seeds, decoding settings, prompts and
+hardware~\cite{hochlehnert2025sober}. For fine-tuning, initialization and data order have
+been found to contribute comparably to variance~\cite{dodge2020finetuning}. The fused
+cross-entropy kernel measured in this work is compared with the Liger
+kernels~\cite{hsu2024liger}. Base model scores are checked against the Qwen2.5
+report~\cite{qwen2025report}.
+
+\section{Method}
+\paragraph{Data.} Training traces come from OpenR1-Math-220k. A trace is eligible if its
+answer was verified, its reasoning is complete and closed, and it did not stop for length.
+One trace is drawn per problem (\EligibleProblems{} eligible problems).
+\ContaminatedProblems{} problems matching a benchmark question are removed before sampling,
+and examples longer than \MaxLength{} tokens are dropped (\TooLongExamples{} of the
+\ExaminedExamples{} examined). We draw three disjoint subsets of \SubsetSize{} examples and
+a separate validation set of \ValidationSize{}.
+
+\paragraph{Training.} The loss is the token-mean cross-entropy over assistant tokens of a
+global batch of \BatchSize{} examples, for \Epochs{} epochs with AdamW, a cosine schedule
+and \WarmupPercent\% warmup. Full fine-tuning uses learning rate \FullRate{} with fp32
+weights and bf16 computation. LoRA uses rank \LoraRank{}, alpha \LoraAlpha{} on all linear
+layers of the decoder, a frozen bf16 base and learning rate \LoraRate{}, chosen by
+validation loss. Each method is trained on every subset with two training seeds, and one
+cell is repeated with identical settings. One LoRA run uses Qwen2.5-1.5B-Instruct.
+
+\paragraph{Evaluation.} MATH-500 (avg@\SamplesMath{}) is the primary metric; AMC23 and
+AIME24 (avg@\SamplesOther{}) are descriptive. Sampling uses temperature \Temperature{},
+top-p \TopP{} and at most \NewTokens{} new tokens. Answers are graded with Math-Verify.
+Differences from base use a paired bootstrap over questions with \Resamples{} resamples.
+The smallest effect of interest is \SmallestEffect{} points.
+
+\paragraph{Evaluation noise.} Repeated evaluations of the same model differed more than
+independent sampling of answers would predict; the cause is not known. Following an
+amendment made before any trained model was evaluated, the noise used for RQ2 and the
+variance components is the larger of the analytic value and the value measured from
+repeated evaluations.
+
+\section{Experimental setup}
+All training runs and their evaluations use one GPU type (\GpuName{}), one GPU each, so the
+comparison of LoRA with full fine-tuning is not confounded by different hardware.
+Differences between physical machines and drivers remain.
+
+\section{Results}
+\tableif{table_runs.tex}{MATH-500 results per model. Intervals are question-level
+bootstrap intervals of the difference from the corresponding base model.}
+\tableif{table_benchmarks.tex}{Accuracy (\%) on all benchmarks.}
+\figureif{delta.pdf}{Accuracy minus base for every run.}
+
+\paragraph{RQ1, degradation.} Verdict: \VerdictOne{}. Full runs meeting all three
+conditions: \RunsCounted{}. Mean difference from base over full runs: \DeltaFull{} points
+[\DeltaFullLow{}, \DeltaFullHigh{}]; over LoRA runs: \DeltaLora{} points
+[\DeltaLoraLow{}, \DeltaLoraHigh{}]. Base accuracy: \BaseAccuracy\%.
+
+\paragraph{RQ2, noise.} Verdict: \VerdictTwo{}. The ratio of run-to-run standard deviation
+to evaluation noise is \SigmaRatioFull{} [\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for
+full fine-tuning and \SigmaRatioLora{} [\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for
+LoRA. Analytic and measured noise (points) are \AnalyticNoiseFull{} and
+\MeasuredNoiseFull{}.
+\tableif{table_variance.tex}{Variance components. With few runs these are descriptive.}
+\tableif{table_reversal.tex}{Share of run pairs that reverse the sign of a group
+difference.}
+
+\paragraph{RQ3, adapter choice.} Verdict: \VerdictThree{}. LoRA minus full, matched on
+subset and seed: \LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}].
+\figureif{training.pdf}{Validation loss of the 0.5B runs. Less damage from learning less
+is not evidence of robustness.}
+
+\paragraph{RQ4, truncation.} Verdict: \VerdictFour{}. Runs entering the analysis:
+\RunsEntering{}. Truncation share of the loss: \TruncationShare{}
+[\TruncationShareLow{}, \TruncationShareHigh{}].
+\figureif{outcomes.pdf}{How responses end.}
+\figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
+
+\paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}.
+\tableif{system_quantization.tex}{Quantized serving measurements.}
+
+\paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
+base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
+
+\section{System measurements}
+Each table names the GPU type and pod of its rows; numbers from different GPU counts are
+not directly comparable.
+\tableif{system_throughput.tex}{Training throughput, packing and micro-batch size.}
+\tableif{system_attention.tex}{Attention implementations.}
+\tableif{system_compile.tex}{Effect of torch.compile.}
+\tableif{system_kernel.tex}{Fused linear and cross-entropy.}
+\tableif{system_distributed.tex}{Data-parallel and sharded training.}
+\tableif{system_inference.tex}{Generation throughput.}
+\tableif{system_kv_cache.tex}{KV cache size and capacity.}
+
+\section{Limitations}
+\begin{itemize}
+\item One model family; the 1.5B result is a single run.
+\item Training and evaluation share one sequence limit, the same as in the replicated study.
+\item Few runs give wide intervals and imprecise variance components.
+\item LoRA and full fine-tuning differ in learning rate and effective rank.
+\item The benchmarks are small, AMC23 and AIME24 especially.
+\item GPU computation is not deterministic and the repeat runs may land on other machines.
+\item Each data subset is trained with only one pair of seeds.
+\item Question-level bootstrap intervals do not contain the variation between evaluations.
+\end{itemize}
+
+\section{Reproducibility}
+Code, preregistration, data subset identifiers and analysis are at
+\url{https://github.com/bartuonder/longcot-noise-floor}; models and generations are at
+\url{https://huggingface.co/Bartu0nder}. The tables and figures are rebuilt from the
+released generations on a CPU with \texttt{make reproduce-analysis}.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\appendix
+\section{Deviations}
+\input{generated/deviations.tex}
+
+\end{document}

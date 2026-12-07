@@ -21,3 +21,5 @@ results/runs/
 *.ckpt
 wandb/
 mlruns/
+paper/generated/
+paper-overleaf.zip
