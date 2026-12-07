@@ -1,4 +1,4 @@
-"""Run a job's stages on the pod, restarting crashes and stalls, then remove the pod.
+"""Run a job's stages on the pod, restarting crashes and stalls, then upload and leave.
 
 Finished stages are recorded on persistent storage, so a replacement pod continues
 where the lost one stopped.
@@ -6,6 +6,7 @@ where the lost one stopped.
 
 import argparse
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -14,12 +15,18 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from huggingface_hub import HfApi
+
 from scripts.jobs import Job, Stage
-from scripts.pod.terminate import terminate_self
+from scripts.pod.leave import mark_verified, snapshot_logs, upload_until_verified
+from scripts.pod.terminate import pod_environment, stop_self, terminate_self
+from scripts.storage import repository, upload_run
 from src.common.config import load_config
 from src.common.files import atomic_write_text
 from src.common.logs import setup_logging
 from src.train.main import DIVERGED_EXIT_CODE
+
+log = logging.getLogger("supervisor")
 
 RESTARTS_PER_HOUR = 3
 STALLED = "stalled"
@@ -119,6 +126,21 @@ def supervise(
     return True
 
 
+def leave(job: Job, out_dir: Path, volume: Path) -> None:
+    """Upload, verify, and only then give up the pod."""
+    environment = pod_environment()
+    os.environ.setdefault("HF_TOKEN", environment.get("HF_TOKEN", ""))
+    snapshot_logs(out_dir, Path("/root/bootstrap.log"))
+    api, repo_id = HfApi(), repository()
+    files = upload_until_verified(lambda: upload_run(api, out_dir, job.run_id, repo_id))
+    mark_verified(out_dir, volume, pod_id=environment.get("RUNPOD_POD_ID"), files=files)
+    log.info("verified %d files in %s", files, repo_id)
+    if job.after_upload == "stop":
+        stop_self(environment=environment)
+        log.warning("stopping did not work; removing the pod instead")
+    terminate_self(environment=environment)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", type=Path)
@@ -140,9 +162,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         succeeded = supervise(job, out_dir, repo=repo, values=values)
     finally:
+        # A failed or crashed run is worth keeping too: upload before leaving.
         if not args.keep_pod:
-            time.sleep(job.grace_minutes * 60)
-            terminate_self()
+            leave(job, out_dir, args.volume)
     sys.exit(0 if succeeded else 1)
 
 

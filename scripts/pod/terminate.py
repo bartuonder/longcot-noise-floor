@@ -1,4 +1,4 @@
-"""Remove the pod this code runs on."""
+"""Remove or stop the pod this code runs on."""
 
 import os
 import subprocess
@@ -52,6 +52,37 @@ def terminate_self(
         if _try_once(environment, run):
             return True
         sleep(60)
+    return False
+
+
+def stop_self(
+    *,
+    environment: Mapping[str, str] | None = None,
+    run: Callable = subprocess.run,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Stop the pod. Stopping kills this process, so returning means it did not work."""
+    environment = environment if environment is not None else pod_environment()
+    pod_id = environment["RUNPOD_POD_ID"]
+
+    def through_api() -> None:
+        RunPod(environment["RUNPOD_API_KEY"]).stop_pod(pod_id)
+
+    def through_cli(*command: str) -> Callable[[], None]:
+        return lambda: run(
+            [*command, pod_id], capture_output=True, timeout=60, env=dict(environment)
+        )
+
+    for attempt in (
+        through_api,
+        through_cli("runpodctl", "stop", "pod"),
+        through_cli("runpodctl", "pod", "stop"),
+    ):
+        try:
+            attempt()
+        except Exception:  # try the next way
+            continue
+        sleep(90)
     return False
 
 

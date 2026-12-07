@@ -1,7 +1,8 @@
 """Start one pod for one job. Prints the plan and does nothing without --confirm.
 
-The pod removes itself after 1.25 times the approved hours even if everything
-else fails: the timer is part of the container start command.
+The pod stops after 1.25 times the approved hours even if everything else fails:
+the timer is part of the container start command. It is deleted only after its
+results are verified in the private repository.
 """
 
 import argparse
@@ -14,9 +15,13 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from huggingface_hub import HfApi
+
 from scripts.jobs import Job
+from scripts.pod.leave import VERIFIED_MARKER
 from scripts.runpod.api import RunPod
 from scripts.runpod.ledger import BUDGET_USD, Entry, Ledger, utc_now
+from scripts.storage import repository, require_private
 from src.common.config import load_config
 
 IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
@@ -28,15 +33,27 @@ SECRET_VARIABLES = ("HF_TOKEN", "WANDB_API_KEY")
 
 
 def start_script(max_hours: float) -> str:
-    """Delete the pod after `max_hours`, retrying forever; then boot the image."""
+    """After `max_hours`: delete the pod if its upload is verified, else stop it.
+
+    A stopped pod keeps its volume disk and is no longer billed for the GPU, so
+    nothing is lost. The loop retries until the pod is gone.
+    """
     delete = (
         'runpodctl pod delete "$RUNPOD_POD_ID"'
         ' || runpodctl remove pod "$RUNPOD_POD_ID"'
         ' || curl -fsS -X DELETE -H "Authorization: Bearer $RUNPOD_API_KEY"'
         ' "https://api.runpod.io/v2/pods/$RUNPOD_POD_ID"'
     )
+    stop = (
+        'curl -fsS -X POST -H "Authorization: Bearer $RUNPOD_API_KEY"'
+        ' -H "Content-Type: application/json" -d \'{"action":"stop"}\''
+        ' "https://api.runpod.io/v2/pods/$RUNPOD_POD_ID/action"'
+        ' || runpodctl stop pod "$RUNPOD_POD_ID"'
+        ' || runpodctl pod stop "$RUNPOD_POD_ID"'
+    )
+    choose = f"if [ -f {VOLUME_MOUNT}/{VERIFIED_MARKER} ]; then {delete}; else {stop}; fi"
     seconds = int(max_hours * 3600)
-    return f"( sleep {seconds}; while true; do {delete}; sleep 60; done ) & exec /start.sh"
+    return f"( sleep {seconds}; while true; do {choose}; sleep 60; done ) & exec /start.sh"
 
 
 def pod_spec(
@@ -60,6 +77,8 @@ def pod_spec(
     }
     if volume_id:
         spec["mounts"] = {"network": [{"volumeId": volume_id, "path": VOLUME_MOUNT}]}
+    else:
+        spec["mounts"] = {"persistent": {"size": job.persistent_gb, "path": VOLUME_MOUNT}}
     if data_center:
         spec["dataCenterIds"] = [data_center]
     return spec
@@ -214,6 +233,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     environment = {k: os.environ[k] for k in SECRET_VARIABLES if os.environ.get(k)}
     environment["IMAGE_DIGEST"] = IMAGE
     environment["POD_PRICE_PER_HOUR"] = str(args.price)
+    environment["RESULTS_REPO"] = repository()
     spec = pod_spec(
         job,
         public_key=public.read_text().strip() if public.exists() else "<missing>",
@@ -235,6 +255,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit("working tree is not clean; the pod only receives committed code")
     if not public.exists():
         raise SystemExit(f"no public key at {public}")
+    if "HF_TOKEN" not in environment:
+        raise SystemExit("HF_TOKEN is not set; the pod could not save its results")
+    require_private(HfApi(), repository())
     pod_id = launch(
         job,
         args.job,

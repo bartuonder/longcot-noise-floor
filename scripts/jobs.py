@@ -1,10 +1,12 @@
 """Job files (`jobs/<run_id>.yaml`): what one pod runs and what it may cost."""
 
+from typing import Literal
+
 from pydantic import Field
 
 from src.common.config import StrictConfig
 
-# The pod removes itself after this multiple of the approved duration.
+# The pod stops (or, once its upload is verified, is deleted) after this multiple.
 WATCHDOG_FACTOR = 1.25
 
 
@@ -22,14 +24,16 @@ class Job(StrictConfig):
     purpose: str
     gpu_type: str
     gpu_count: int = 1
-    disk_gb: int = 60
+    disk_gb: int = 40
     estimated_hours: float = Field(gt=0)
     environments: list[str] = ["train", "vllm"]
     # Upload the tokenized subsets from `data/processed` before starting.
     needs_data: bool = False
     stages: list[Stage]
-    # Time the pod waits after finishing so results can be fetched.
-    grace_minutes: float = 15.0
+    persistent_gb: int = 50
+    # After a verified upload. "stop" proves the safety net on a real pod; the home
+    # machine then deletes the stopped pod.
+    after_upload: Literal["delete", "stop"] = "delete"
 
     @property
     def max_hours(self) -> float:

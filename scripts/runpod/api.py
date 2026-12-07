@@ -73,6 +73,9 @@ class RunPod:
     def create_pod(self, spec: dict) -> dict:
         return self._call("POST", "/pods", spec)
 
+    def stop_pod(self, pod_id: str) -> None:
+        self._call("POST", f"/pods/{pod_id}/action", {"action": "stop"})
+
     def terminate_pod(self, pod_id: str) -> None:
         try:
             self._call("DELETE", f"/pods/{pod_id}")
