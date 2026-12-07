@@ -1,7 +1,8 @@
-"""Prove on a short-lived pod that the start-command timer removes the pod.
+"""Prove on a short-lived pod that the start-command timer stops an unverified pod.
 
 Prints the plan and does nothing without --confirm. No other pod may be started
-until this has passed.
+until this has passed. The pod must still exist afterwards, stopped; it is then
+deleted from here.
 """
 
 import argparse
@@ -31,13 +32,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     hours = TIMER_SECONDS / 3600
     job = Job(
         run_id="watchdog-test",
-        purpose="verify automatic pod removal",
+        purpose="verify the automatic pod stop",
         gpu_type=args.gpu_type,
         estimated_hours=hours / 1.25,
         stages=[],
+        persistent_gb=10,
     )
     worst = args.price * (TIMER_SECONDS + SLACK_SECONDS) / 3600
-    print(f"pod removes itself after {TIMER_SECONDS} s; at most ${worst:.2f}")
+    print(f"pod stops itself after {TIMER_SECONDS} s; at most ${worst:.2f}")
     if not args.confirm:
         print("dry run: nothing was created (pass --confirm after approval)")
         return
@@ -65,24 +67,25 @@ def main(argv: Sequence[str] | None = None) -> None:
             started_at=utc_now().isoformat(timespec="seconds"),
         )
     )
-    removed = False
+    status = "RUNNING"
     try:
         endpoint = wait_for_ssh(api, pod_id, args.ssh_key, minutes=5)
-        probe = "runpodctl version; nvidia-smi -L; df -h /root; python3 --version"
+        probe = "runpodctl version; nvidia-smi -L; df -h /root /workspace"
         subprocess.run([*ssh_command(endpoint, args.ssh_key), probe], check=False)
         while time.monotonic() - started < TIMER_SECONDS + SLACK_SECONDS:
-            if pod_id not in {p["id"] for p in retried(api.list_pods)}:
-                removed = True
+            pods = {p["id"]: p["status"] for p in retried(api.list_pods)}
+            status = pods.get(pod_id, "GONE")
+            if status not in ("PROVISIONING", "STARTING", "RUNNING"):
                 break
             time.sleep(20)
+        elapsed = time.monotonic() - started
     finally:
-        if not removed:
+        if status != "GONE":
             retried(lambda: api.terminate_pod(pod_id))
         ledger.close(pod_id)
-    elapsed = time.monotonic() - started
-    if not removed:
-        raise SystemExit(f"FAILED: pod still existed after {elapsed:.0f} s; removed it by API")
-    print(f"PASSED: pod removed itself after {elapsed:.0f} s")
+    if status != "EXITED":
+        raise SystemExit(f"FAILED: expected a stopped pod, got {status} after {elapsed:.0f} s")
+    print(f"PASSED: pod stopped itself after {elapsed:.0f} s; deleted it")
 
 
 if __name__ == "__main__":
