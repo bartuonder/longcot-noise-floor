@@ -1,0 +1,3 @@
+learning_rate,step,validation_loss,pod_id
+1e-4,150,0.7249122253692271,21kzrg74nz4177
+2e-4,150,0.7135540515678952,21kzrg74nz4177
