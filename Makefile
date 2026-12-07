@@ -4,7 +4,7 @@ else
 PY := .venv/bin/python
 endif
 
-.PHONY: setup lock lint test analyze report
+.PHONY: setup lock lint test analyze report reproduce-analysis publish
 
 setup:
 	uv venv --allow-existing --python 3.12 .venv
@@ -40,3 +40,12 @@ analyze:
 report: analyze
 	$(PY) -m scripts.report.figures
 	$(PY) -m scripts.report.tex --zip paper-overleaf
+
+# Tables and figures from the released generations, without a GPU.
+reproduce-analysis:
+	$(PY) -c "from huggingface_hub import snapshot_download; 	  snapshot_download('Bartu0nder/longcot-noise-floor-generations', 	  repo_type='dataset', local_dir='results')"
+	$(MAKE) report
+
+# Dry run: stages and scans what would be uploaded.
+publish:
+	$(PY) -m scripts.publish
