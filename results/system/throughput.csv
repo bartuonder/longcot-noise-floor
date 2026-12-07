@@ -1,0 +1,8 @@
+model,method,packing,micro_batch_tokens,steps,tokens,seconds,tokens_per_second,peak_memory_gib,gpu,pod_id
+full-0.5b,full,True,16384,22,808484,80.75,10012,12.518,NVIDIA A40,bsi9ticzquep11
+full-0.5b,full,False,16384,22,808484,88.82,9103,12.486,NVIDIA A40,bsi9ticzquep11
+full-0.5b,full,True,40960,22,808484,77.25,10465,13.286,NVIDIA A40,bsi9ticzquep11
+lora-0.5b,lora,True,16384,22,808484,94.57,8549,4.718,NVIDIA A40,bsi9ticzquep11
+lora-0.5b,lora,True,40960,22,808484,91.74,8813,6.951,NVIDIA A40,bsi9ticzquep11
+lora-1.5b,lora,True,16384,22,808484,202.06,4001,8.16,NVIDIA A40,bsi9ticzquep11
+lora-1.5b,lora,True,32768,22,808484,199.3,4057,12.022,NVIDIA A40,bsi9ticzquep11
