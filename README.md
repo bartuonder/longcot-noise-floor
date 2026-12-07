@@ -21,7 +21,8 @@ make lint test
 - `src/common/`: config loading, run metadata, logging and git guards
 - `src/data/`: trace selection, contamination filter, subsets and tokenization
 - `src/train/`: training loop, packing, checkpoints and model export
-- `eval/`: verifier, benchmarks, generation, metrics
+- `eval/`: verifier, benchmarks, generation, metrics, statistics and decision rules
+- `scripts/report/`, `paper/`: analysis tables, figures and the LaTeX report
 - `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
 - `scripts/storage.py`: private result repository with checksum verification
 - `configs/`, `jobs/`: run configurations and pod job files

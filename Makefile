@@ -4,7 +4,7 @@ else
 PY := .venv/bin/python
 endif
 
-.PHONY: setup lock lint test
+.PHONY: setup lock lint test analyze report
 
 setup:
 	uv venv --allow-existing --python 3.12 .venv
@@ -15,6 +15,7 @@ COMPILE := uv pip compile --python-version 3.12 --no-header --exclude-newer 2025
 COMPILE += --exclude-newer-package math-verify=2026-02-01
 COMPILE += --exclude-newer-package latex2sympy2-extended=2026-02-01
 COMPILE += --exclude-newer-package ruff=2026-12-07
+COMPILE += --exclude-newer-package triton=2026-12-07
 CPU_FLAGS := --universal --torch-backend cpu --emit-index-url
 CPU_FLAGS += --exclude-newer-package torch=2026-12-07
 GPU_PLATFORM := --python-platform x86_64-manylinux_2_28
@@ -31,3 +32,11 @@ lint:
 
 test:
 	$(PY) -m pytest -m "not gpu"
+
+# Both run on the CPU from the outputs under results/runs.
+analyze:
+	$(PY) -m scripts.report.analyze
+
+report: analyze
+	$(PY) -m scripts.report.figures
+	$(PY) -m scripts.report.tex --zip paper-overleaf

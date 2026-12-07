@@ -1,0 +1,355 @@
+"""LaTeX macros and tables from CSV files: no number is typed into the paper by hand."""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+
+from eval.benchmarks import BENCHMARKS
+from eval.decisions import SMALLEST_EFFECT
+from eval.generate import Sampling
+from eval.stats import RESAMPLES
+from scripts.report.runs import is_variant, read_csv
+from src.common.config import load_config
+from src.common.files import atomic_write_text
+from src.train.config import TrainConfig
+
+MISSING = r"\textbf{??}"
+
+SPECIAL = {
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+    "<": r"\textless{}",
+    ">": r"\textgreater{}",
+}
+
+
+def escape(text: str) -> str:
+    return "".join(SPECIAL.get(character, character) for character in text)
+
+
+def inline(text: str) -> str:
+    """Markdown inline code and escaping for one table cell or sentence."""
+    parts = text.split("`")
+    return "".join(rf"\texttt{{{escape(p)}}}" if i % 2 else escape(p) for i, p in enumerate(parts))
+
+
+def points(value: str) -> str:
+    return f"{100 * float(value):.1f}"
+
+
+def signed(value: str) -> str:
+    return f"{100 * float(value):+.1f}"
+
+
+def plain(digits: int) -> Callable[[str], str]:
+    return lambda value: f"{float(value):.{digits}f}"
+
+
+def count(value: str) -> str:
+    return str(int(float(value)))
+
+
+# Macro name -> (name in values.csv, formatter).
+VALUE_MACROS: dict[str, tuple[str, Callable[[str], str]]] = {
+    "BaseAccuracy": ("base_accuracy", points),
+    "BaseReplicates": ("base_replicate_count", count),
+    "RunsCounted": ("rq1_runs_counted", count),
+    "RunsEntering": ("rq4_runs_entering", count),
+    "TruncationShare": ("truncation_share", plain(2)),
+    "TruncationShareLow": ("truncation_share_low", plain(2)),
+    "TruncationShareHigh": ("truncation_share_high", plain(2)),
+    "CostlierRuns": ("rq5a_runs_costlier", count),
+    "CostRuns": ("rq5a_runs", count),
+}
+for macro, name in (
+    ("DeltaFull", "delta_full"),
+    ("DeltaLora", "delta_lora"),
+    ("LoraMinusFull", "lora_minus_full"),
+    ("DeltaLarge", "delta_large"),
+):
+    VALUE_MACROS[macro] = (name, signed)
+    VALUE_MACROS[f"{macro}Low"] = (f"{name}_low", signed)
+    VALUE_MACROS[f"{macro}High"] = (f"{name}_high", signed)
+
+VERDICT_MACROS = {
+    "VerdictOne": "rq1",
+    "VerdictTwo": "rq2",
+    "VerdictThree": "rq3",
+    "VerdictFour": "rq4",
+    "VerdictFiveCost": "rq5a",
+    "VerdictSix": "rq6",
+}
+
+DATA_MACROS: dict[str, Callable[[Mapping], int]] = {
+    "EligibleProblems": lambda s: s["eligible_problems"],
+    "ContaminatedProblems": lambda s: sum(s["contaminated"].values()),
+    "ExaminedExamples": lambda s: s["examined"],
+    "TooLongExamples": lambda s: s["too_long"],
+    "MaxLength": lambda s: s["max_length"],
+    "SubsetSize": lambda s: s["splits"]["subset1"]["examples"],
+    "ValidationSize": lambda s: s["splits"]["validation"]["examples"],
+}
+
+
+def rate(value: float) -> str:
+    mantissa, exponent = f"{value:.0e}".split("e")
+    return rf"\ensuremath{{{mantissa}\times 10^{{{int(exponent)}}}}}"
+
+
+def settings(configs: Path) -> dict[str, str]:
+    """Protocol values, read from the files and code that the runs used."""
+    placeholders = ["run_id=x", "train_data=x", "validation_data=x", "seed=1"]
+    full = load_config(Path(configs) / "full.yaml", TrainConfig, placeholders)
+    lora = load_config(Path(configs) / "lora.yaml", TrainConfig, placeholders)
+    sampling = Sampling()
+    return {
+        "FullRate": rate(full.optim.learning_rate),
+        "LoraRate": rate(lora.optim.learning_rate),
+        "LoraRank": str(lora.lora.rank),
+        "LoraAlpha": str(lora.lora.alpha),
+        "Epochs": str(full.epochs),
+        "BatchSize": str(full.batch_size),
+        "WarmupPercent": f"{100 * full.optim.warmup_ratio:.0f}",
+        "Temperature": str(sampling.temperature),
+        "TopP": str(sampling.top_p),
+        "NewTokens": f"{sampling.max_new_tokens:,}",
+        "SamplesMath": str(BENCHMARKS["math500"].samples),
+        "SamplesOther": str(BENCHMARKS["amc23"].samples),
+        "Resamples": f"{RESAMPLES:,}",
+        "SmallestEffect": f"{100 * SMALLEST_EFFECT:.0f}",
+    }
+
+
+SETTING_MACROS = (
+    "FullRate",
+    "LoraRate",
+    "LoraRank",
+    "LoraAlpha",
+    "Epochs",
+    "BatchSize",
+    "WarmupPercent",
+    "Temperature",
+    "TopP",
+    "NewTokens",
+    "SamplesMath",
+    "SamplesOther",
+    "Resamples",
+    "SmallestEffect",
+    "GpuName",
+)
+
+
+def _optional(path: Path) -> list[dict[str, str]]:
+    return read_csv(path) if path.exists() else []
+
+
+def macros(analysis: Path, data_summary: Path) -> dict[str, str]:
+    values = {r["name"]: r["value"] for r in _optional(analysis / "values.csv")}
+    verdicts = {r["rq"]: r["verdict"] for r in _optional(analysis / "verdicts.csv")}
+    result = {
+        macro: form(values[name]) if name in values else MISSING
+        for macro, (name, form) in VALUE_MACROS.items()
+    }
+    result |= {
+        macro: escape(verdicts[rq]) if rq in verdicts else MISSING
+        for macro, rq in VERDICT_MACROS.items()
+    }
+    summary = json.loads(Path(data_summary).read_text(encoding="utf-8"))
+    result |= {macro: f"{read(summary):,}" for macro, read in DATA_MACROS.items()}
+    noise = {r["method"]: r for r in _optional(analysis / "noise.csv")}
+    ratios = {r["method"]: r for r in _optional(analysis / "sigma_ratio.csv")}
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        row, ratio = noise.get(method, {}), ratios.get(method, {})
+        for macro, column in (("Analytic", "analytic_sd"), ("Measured", "measured_sd")):
+            value = row.get(column)
+            result[f"{macro}Noise{title}"] = points(value) if value else MISSING
+        for macro, column in (("", "ratio"), ("Low", "ratio_low"), ("High", "ratio_high")):
+            value = ratio.get(column)
+            result[f"SigmaRatio{title}{macro}"] = f"{float(value):.2f}" if value else MISSING
+    gpus = sorted({r["gpu"] for r in _optional(analysis / "training.csv") if r.get("gpu")})
+    result["GpuName"] = escape(", ".join(gpus)) if gpus else MISSING
+    return result
+
+
+def table(header: Sequence[str], rows: Sequence[Sequence[str]], align: str) -> str:
+    lines = [rf"\begin{{tabular}}{{{align}}}", r"\toprule"]
+    lines += [" & ".join(header) + r" \\", r"\midrule"]
+    lines += [" & ".join(row) + r" \\" for row in rows]
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    return "\n".join(lines)
+
+
+def runs_table(analysis: Path) -> str:
+    rows = [
+        r
+        for r in _optional(analysis / "summary.csv")
+        if r["benchmark"] == "math500" and r["eval_seed"] == "0" and not is_variant(r["model_id"])
+    ]
+    body = []
+    for r in rows:
+        delta = MISSING
+        if r.get("delta"):
+            low, high = signed(r["delta_low"]), signed(r["delta_high"])
+            delta = f"{signed(r['delta'])} [{low}, {high}]"
+        elif r["method"] == "none":
+            delta = "--"
+        body.append(
+            [
+                escape(r["model_id"]),
+                points(r["accuracy"]),
+                delta,
+                f"{float(r['mean_tokens']):,.0f}",
+                points(r["unfinished_rate"]),
+                points(r["loop_rate"]),
+            ]
+        )
+    header = ["Model", r"Acc.\,(\%)", r"$\Delta$ [95\%]", "Tokens", r"Unfin.\,(\%)", r"Loop\,(\%)"]
+    return table(header, body, "lrrrrr")
+
+
+def benchmarks_table(analysis: Path) -> str:
+    rows = [
+        r
+        for r in _optional(analysis / "summary.csv")
+        if r["eval_seed"] == "0" and not is_variant(r["model_id"])
+    ]
+    models: dict[str, dict[str, str]] = {}
+    for r in rows:
+        models.setdefault(r["model_id"], {})[r["benchmark"]] = r["accuracy"]
+    names = ("math500", "amc23", "aime24")
+    body = []
+    for model, scores in models.items():
+        cells = [points(scores[n]) if n in scores else "--" for n in names]
+        mean = f"{100 * sum(float(scores[n]) for n in names) / 3:.1f}" if len(scores) == 3 else "--"
+        body.append([escape(model), *cells, mean])
+    return table(["Model", "MATH-500", "AMC23", "AIME24", "Mean"], body, "lrrrr")
+
+
+def variance_table(analysis: Path) -> str:
+    body = []
+    for r in _optional(analysis / "variance.csv"):
+        # Variances of fractions become variances in points squared.
+        cell = f"{1e4 * float(r['variance']):.2f}"
+        if r.get("variance_low"):
+            cell += (
+                f" [{1e4 * float(r['variance_low']):.2f}, {1e4 * float(r['variance_high']):.2f}]"
+            )
+        body.append([escape(r["method"]), escape(r["estimator"]), escape(r["component"]), cell])
+    return table(["Type", "Estimator", "Component", r"Variance (points$^2$)"], body, "lllr")
+
+
+def reversal_table(analysis: Path) -> str:
+    body = [
+        [escape(r["comparison"]), f"{float(r['rate']):.2f}"]
+        for r in _optional(analysis / "reversal.csv")
+    ]
+    return table(["Comparison", "Reversal rate"], body, "lr")
+
+
+def csv_table(path: Path) -> str:
+    """Any results CSV as a table; used for the system measurements."""
+    rows = read_csv(path)
+    header = [escape(name.replace("_", " ")) for name in rows[0]]
+    body = [[escape(value) for value in row.values()] for row in rows]
+    return table(header, body, "l" * len(header))
+
+
+def markdown_tables(path: Path) -> str:
+    """The headings and tables of a Markdown file, for the appendix."""
+    blocks: list[str] = []
+    rows: list[list[str]] = []
+
+    def flush() -> None:
+        if len(rows) > 2:
+            header, body = rows[0], rows[2:]
+            width = f"p{{{0.92 / len(header):.2f}\\linewidth}}"
+            blocks.append(
+                table(
+                    [inline(c) for c in header],
+                    [[inline(c) for c in r] for r in body],
+                    width * len(header),
+                )
+            )
+        rows.clear()
+
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip("|").split("|")])
+            continue
+        flush()
+        if line.startswith("## "):
+            blocks.append(rf"\paragraph{{{inline(line[3:])}}}" + "\n")
+    flush()
+    return "\n".join(blocks)
+
+
+def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str]:
+    """Write numbers.tex, the tables and the deviations appendix into `out`."""
+    analysis, out = Path(analysis), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    values = macros(analysis, Path(results) / "data/summary.json")
+    values |= settings(Path(docs).parent / "configs/train")
+    lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in sorted(values.items())]
+    atomic_write_text(out / "numbers.tex", "\n".join(lines) + "\n")
+    tables = {
+        "runs": runs_table,
+        "benchmarks": benchmarks_table,
+        "variance": variance_table,
+        "reversal": reversal_table,
+    }
+    for name, make in tables.items():
+        atomic_write_text(out / f"table_{name}.tex", make(analysis))
+    for stale in out.glob("system_*.tex"):
+        stale.unlink()
+    for path in sorted((Path(results) / "system").glob("*.csv")):
+        atomic_write_text(out / f"system_{path.stem}.tex", csv_table(path))
+    atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
+    return values
+
+
+def used_macros(source: str) -> set[str]:
+    """Names of generated macros a LaTeX source refers to."""
+    names = set(VALUE_MACROS) | set(VERDICT_MACROS) | set(DATA_MACROS) | set(SETTING_MACROS)
+    names |= {f"{m}Noise{t}" for m in ("Analytic", "Measured") for t in ("Full", "Lora")}
+    names |= {f"SigmaRatio{t}{m}" for t in ("Full", "Lora") for m in ("", "Low", "High")}
+    return {m for m in re.findall(r"\\([A-Za-z]+)", source) if m in names}
+
+
+def package(paper: Path, archive: Path) -> Path:
+    """Zip the paper folder; it can be uploaded to Overleaf as it is."""
+    return Path(shutil.make_archive(str(archive), "zip", paper))
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--analysis", type=Path, default=Path("results/analysis"))
+    parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--docs", type=Path, default=Path("docs"))
+    parser.add_argument("--out", type=Path, default=Path("paper/generated"))
+    parser.add_argument("--zip", type=Path, help="also write ZIP.zip of the paper folder")
+    args = parser.parse_args(argv)
+    values = build(args.analysis, args.results, args.docs, args.out)
+    missing = sorted(name for name, value in values.items() if value == MISSING)
+    print(f"{len(values) - len(missing)} macros filled, {len(missing)} still missing")
+    paper = args.out.parent
+    if args.zip:
+        print(package(paper, args.zip))
+    if shutil.which("latexmk"):
+        command = ["latexmk", "-pdf", "-interaction=nonstopmode", "main.tex"]
+        subprocess.run(command, cwd=paper, check=True)
+
+
+if __name__ == "__main__":
+    main()

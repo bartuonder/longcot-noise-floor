@@ -122,6 +122,25 @@ def rq4(base: Evaluation, full: Runs) -> dict[str, Any]:
     return {"verdict": verdict, "share": share, "per_run": per_run}
 
 
+def rq5_terciles(bf16: Evaluation, quantized: Evaluation, lengths: np.ndarray) -> dict[str, Any]:
+    """Does quantization hurt long answers more? `lengths` are bf16 tokens per question."""
+    stats.check_same_questions(bf16, quantized)
+    delta = quantized.accuracy - bf16.accuracy
+    order = np.argsort(lengths, kind="stable")
+    third = len(order) // 3
+    short, long = delta[order[:third]], delta[order[-third:]]
+    # The terciles are fixed, so questions are resampled within each of them.
+    draws = long[stats.resample_indices(third)].mean(axis=1) - short[
+        stats.resample_indices(third, seed=stats.SEED + 1)
+    ].mean(axis=1)
+    difference = stats.percentile_interval(float(long.mean() - short.mean()), draws)
+    return {
+        "verdict": "supported" if difference.high < 0 else "not supported",
+        "long_minus_short": difference,
+        "delta": stats.paired_difference(quantized.accuracy, bf16.accuracy),
+    }
+
+
 def rq6(
     base_large: Evaluation,
     lora_large: Evaluation,
