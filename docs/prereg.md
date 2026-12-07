@@ -1,7 +1,7 @@
 # Preregistration
 
-Status: **approved on 2026-12-07**, tagged `prereg-v1`; amended twice the same
-day (`prereg-v1.1` and `prereg-v1.2`, section 10). Training refuses to start unless
+Status: **approved on 2026-12-07**, tagged `prereg-v1`; amended three times the
+same day (`prereg-v1.1` to `prereg-v1.3`, section 10). Training refuses to start unless
 `prereg-v1` is an ancestor of `HEAD`. Nothing here changes after a trained model's
 benchmark result has been seen; later choices go to `deviations.md` as post-hoc.
 
@@ -176,3 +176,22 @@ with base seed 0, 32.35 with base seed 1), around the published 31.9 and 34.4 (s
 `verification.md`). A base 0.5B evaluation outside the band stops the work until
 the evaluation setup is explained. No trained model had been evaluated at this
 point; the only training was 40-step throughput runs.
+
+**v1.3, 2026-12-07, before any evaluation of a trained model.** Four MATH-500
+evaluations of the base 0.5B model with base seeds 0 to 3 gave 30.8, 32.35, 29.95
+and 33.55. Their standard deviation, 1.60 points, is 2.2 times the analytic
+sampling noise of section 7 (0.73), and more than exchanging samples between the
+four evaluations produces (permutation p = 0.002, `eval.stats.exchange_test`).
+Grading was consistent across them; the cause is unknown. Therefore:
+
+- Measured noise is the pooled variance of the accuracy over re-evaluations of the
+  same model: base 0.5B (4 evaluations) and Full subset 1 / seed 1 (4 evaluations),
+  6 degrees of freedom. If the second set is missing, the first is used alone.
+- `sigma_samp` in RQ2, in the variance components and in the non-determinism
+  estimate is the larger of the analytic and the measured value. Both are reported.
+- When the measured value is used, the interval of `sigma_run / sigma_samp` comes
+  from the F distribution (5 and 6 degrees of freedom) instead of the chi-square
+  with a known denominator.
+- The decision rules are otherwise unchanged. The question-level bootstrap
+  intervals (per-run Delta, RQ1, RQ4) do not contain this variation between
+  evaluations, and the report says so.
