@@ -43,6 +43,10 @@ def utc_now() -> datetime:
 class Ledger:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
+        self.load()
+
+    def load(self) -> None:
+        """Re-read the file: a launch and the watcher may run at the same time."""
         self.entries: list[Entry] = []
         if self.path.exists():
             with self.path.open(encoding="utf-8", newline="") as handle:
@@ -67,10 +71,12 @@ class Ledger:
         return [e for e in self.entries if not e.ended_at]
 
     def add(self, entry: Entry) -> None:
+        self.load()
         self.entries.append(entry)
         self.save()
 
     def close(self, pod_id: str, ended_at: datetime | None = None) -> None:
+        self.load()
         for entry in self.open_entries():
             if entry.pod_id == pod_id:
                 entry.ended_at = (ended_at or utc_now()).isoformat(timespec="seconds")

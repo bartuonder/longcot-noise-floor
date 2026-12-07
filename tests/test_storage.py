@@ -223,6 +223,13 @@ def test_orchestrator_deletes_only_what_is_safely_stored(tmp_path):
     assert len(events) == 4
 
 
+def test_a_launch_during_a_poll_keeps_its_ledger_row(tmp_path):
+    watcher = ledger_with(tmp_path, "old")
+    ledger_with(tmp_path, "new")  # written by another process
+    watcher.close("old")
+    assert [e.pod_id for e in Ledger(watcher.path).open_entries()] == ["new"]
+
+
 def test_download_is_checked_against_the_manifest(tmp_path, monkeypatch):
     def fake(repo_id, local_dir, allow_patterns, ignore_patterns):
         folder = storage.Path(local_dir) / "r"

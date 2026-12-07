@@ -31,6 +31,7 @@ def poll(api: RunPod, hub: Any, ledger: Ledger, *, download=download_run) -> lis
     events = []
     status = {pod["id"]: pod["status"] for pod in api.list_pods()}
     repo_id = repository()
+    ledger.load()
     for entry in ledger.open_entries():
         run_id, state = run_id_of(entry), status.get(entry.pod_id)
         found = markers(hub, run_id, repo_id)
@@ -54,6 +55,7 @@ def poll(api: RunPod, hub: Any, ledger: Ledger, *, download=download_run) -> lis
         elif entry.hours(utc_now()) > entry.max_hours:
             api.stop_pod(entry.pod_id)
             events.append(f"{run_id}: exceeded {entry.max_hours:.2f} h, stopped the pod")
+    ledger.load()
     ledger.save()
     return events
 
