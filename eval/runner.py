@@ -102,7 +102,9 @@ def grade_rows(
             if answer is not None
         }
     )
-    outcomes = map_with_timeout(grade, pairs, workers=workers or os.cpu_count(), timeout=timeout)
+    outcomes = map_with_timeout(
+        grade, pairs, workers=workers or min(16, os.cpu_count()), timeout=timeout
+    )
     verdicts = {
         pair: outcome.value if outcome.status == "ok" else outcome.status
         for pair, outcome in zip(pairs, outcomes, strict=True)
