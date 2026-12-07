@@ -43,7 +43,8 @@ if wanted train; then
         echo "$flash_sha256  $wheels/$flash_wheel" | sha256sum -c
     fi
     uv pip install --python "$root/train/bin/python" --no-deps "$wheels/$flash_wheel"
-    "$root/train/bin/python" -c "import flash_attn, liger_kernel, math_verify, peft, torch"
+    # bert_padding is what transformers imports; it needs packages the wheel only declares.
+    "$root/train/bin/python" -c "import flash_attn.bert_padding, liger_kernel, math_verify, peft"
 fi
 if wanted vllm; then
     "$root/vllm/bin/python" -c "import math_verify; from vllm import LLM, SamplingParams"

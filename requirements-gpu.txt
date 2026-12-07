@@ -1,5 +1,6 @@
 accelerate
 datasets==4.0.0
+einops
 liger-kernel==0.6.2
 math-verify==0.9.0
 numpy==2.3.2

@@ -28,6 +28,8 @@ dill==0.3.8
     # via
     #   datasets
     #   multiprocess
+einops==0.8.1
+    # via -r requirements-gpu.txt
 filelock==3.20.0
     # via
     #   datasets
