@@ -126,7 +126,8 @@ def throughput_job(gpu_type: str, label: str, hours: float) -> Job:
 def write_job(job: Job, folder: Path) -> Path:
     path = folder / f"{job.run_id}.yaml"
     data = job.model_dump(mode="json", exclude_defaults=True)
-    path.write_text(yaml.safe_dump(data, sort_keys=False, width=100), encoding="utf-8")
+    text = yaml.safe_dump(data, sort_keys=False, width=100)
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 
