@@ -11,7 +11,7 @@ import shlex
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from scripts.jobs import Job
@@ -70,6 +70,16 @@ def redacted(spec: dict) -> dict:
     return spec | {"env": spec["env"] | hidden}
 
 
+def retried[T](action: Callable[[], T], *, attempts: int = 6, wait: float = 20.0) -> T:
+    """The home connection drops now and then; a paid pod should survive that."""
+    for _ in range(attempts - 1):
+        try:
+            return action()
+        except (OSError, subprocess.SubprocessError):
+            time.sleep(wait)
+    return action()
+
+
 def ssh_options(key: Path) -> list[str]:
     options = ["StrictHostKeyChecking=accept-new", "ConnectTimeout=20", "BatchMode=yes"]
     return ["-i", str(key), *(part for option in options for part in ("-o", option))]
@@ -79,7 +89,7 @@ def wait_for_ssh(api: RunPod, pod_id: str, key: Path, *, minutes: float = 15) ->
     deadline = time.monotonic() + minutes * 60
     last_error = "no SSH endpoint yet"
     while time.monotonic() < deadline:
-        pod = api.get_pod(pod_id)
+        pod = retried(lambda: api.get_pod(pod_id))
         endpoint = (pod.get("ssh") or {}).get("direct")
         if pod["status"] == "RUNNING" and endpoint:
             probe = [*ssh_command(endpoint, key), "true"]
@@ -94,6 +104,10 @@ def wait_for_ssh(api: RunPod, pod_id: str, key: Path, *, minutes: float = 15) ->
 def ssh_command(endpoint: dict, key: Path) -> list[str]:
     target = f"{endpoint['username']}@{endpoint['host']}"
     return ["ssh", *ssh_options(key), "-p", str(endpoint["port"]), target]
+
+
+def _run(command: list[str]) -> None:
+    retried(lambda: subprocess.run(command, check=True))
 
 
 def send_code(
@@ -113,12 +127,12 @@ def send_code(
             ["git", "bundle", "create", str(bundle), "HEAD", "--tags"], cwd=repo, check=True
         )
         copy = ["scp", *ssh_options(key), "-P", str(endpoint["port"])]
-        subprocess.run([*copy, str(bundle), f"{target}:/root/code.bundle"], check=True)
+        _run([*copy, str(bundle), f"{target}:/root/code.bundle"])
     if data_dir:
         make = f"mkdir -p {VOLUME_MOUNT}/data"
-        subprocess.run([*ssh_command(endpoint, key), make], check=True)
+        _run([*ssh_command(endpoint, key), make])
         files = [str(p) for p in sorted(data_dir.glob("*.parquet"))]
-        subprocess.run([*copy, *files, f"{target}:{VOLUME_MOUNT}/data/"], check=True)
+        _run([*copy, *files, f"{target}:{VOLUME_MOUNT}/data/"])
     job = shlex.quote(job_path.resolve().relative_to(repo.resolve()).as_posix())
     selected = shlex.quote(" ".join(environments))
     remote = (
@@ -166,7 +180,7 @@ def launch(
             data_dir=data_dir,
         )
     except BaseException:
-        api.terminate_pod(pod["id"])
+        retried(lambda: api.terminate_pod(pod["id"]))
         ledger.close(pod["id"])
         raise
     return pod["id"]

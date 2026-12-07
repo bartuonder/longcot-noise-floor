@@ -13,7 +13,7 @@ from pathlib import Path
 
 from scripts.jobs import Job
 from scripts.runpod.api import RunPod
-from scripts.runpod.launch import LEDGER, pod_spec, ssh_command, wait_for_ssh
+from scripts.runpod.launch import LEDGER, pod_spec, retried, ssh_command, wait_for_ssh
 from scripts.runpod.ledger import Entry, Ledger, utc_now
 
 TIMER_SECONDS = 360
@@ -71,13 +71,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         probe = "runpodctl version; nvidia-smi -L; df -h /root; python3 --version"
         subprocess.run([*ssh_command(endpoint, args.ssh_key), probe], check=False)
         while time.monotonic() - started < TIMER_SECONDS + SLACK_SECONDS:
-            if pod_id not in {p["id"] for p in api.list_pods()}:
+            if pod_id not in {p["id"] for p in retried(api.list_pods)}:
                 removed = True
                 break
             time.sleep(20)
     finally:
         if not removed:
-            api.terminate_pod(pod_id)
+            retried(lambda: api.terminate_pod(pod_id))
         ledger.close(pod_id)
     elapsed = time.monotonic() - started
     if not removed:
