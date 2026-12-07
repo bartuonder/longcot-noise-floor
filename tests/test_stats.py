@@ -90,6 +90,34 @@ def test_sampling_variance_and_sigma_ratio():
     assert ratio.low < ratio.mean < ratio.high and ratio.low > 1
 
 
+def test_noise_is_the_larger_of_analytic_and_measured():
+    groups = [[0.30, 0.32, 0.28, 0.34], [0.20, 0.21, 0.19]]
+    noise = stats.evaluation_noise(1e-5, groups)
+    pooled = (np.var(groups[0]) * 4 + np.var(groups[1]) * 3) / 5
+    assert noise.variance == noise.measured == pytest.approx(pooled) and noise.df == 5
+    assert stats.evaluation_noise(1e-2, groups) == stats.Noise(
+        1e-2, 1e-2, pytest.approx(pooled), None
+    )
+    assert stats.evaluation_noise(1e-5, [[0.3]]) == stats.Noise(1e-5, 1e-5, None, None)
+
+
+def test_an_estimated_noise_widens_the_ratio_interval():
+    accuracies = [0.30, 0.34, 0.32, 0.28, 0.36, 0.32]
+    known, estimated = stats.sigma_ratio(accuracies, 1e-4), stats.sigma_ratio(accuracies, 1e-4, 6)
+    assert estimated.mean == known.mean
+    assert estimated.low < known.low and estimated.high > known.high
+    # F(0.975; 5, 6) = 5.99 (standard tables).
+    assert estimated.low == pytest.approx(known.mean / np.sqrt(5.99), rel=1e-3)
+
+
+def test_exchange_test_finds_a_shifted_evaluation():
+    rng = np.random.default_rng(1)
+    correct = (rng.random((300, 4, 4)) < 0.3).astype(float)
+    assert stats.exchange_test(correct, resamples=500) > 0.05
+    correct[:, 2] = rng.random((300, 4)) < 0.45
+    assert stats.exchange_test(correct, resamples=500) < 0.01
+
+
 def test_reversal_rate():
     assert stats.reversal_rate([3, 3], [2, 4], matched=True) == 0.0
     assert stats.reversal_rate([3, 5], [4, 1], matched=True) == 0.5
@@ -118,7 +146,7 @@ def test_lora_comparison_and_run_variation():
     base, full, lora = model(0.32), runs(0.15), runs(0.25)
     assert decisions.rq3(full, lora)["verdict"] == "supported"
     assert decisions.rq3(full, full)["verdict"] == "not supported"
-    result = decisions.rq2(base, full, lora)
+    result = decisions.rq2(base, full, lora, [[0.30, 0.32, 0.29, 0.33]])
     assert result["reversal_rates"]["lora_vs_full_all"] == 0
     assert result["verdict"] in ("supported", "partly", "not supported")
 

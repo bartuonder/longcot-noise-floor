@@ -88,17 +88,65 @@ def sampling_variance(evaluation: Evaluation) -> float:
     return float(np.sum(p * (1 - p) / (k - 1)) / len(p) ** 2)
 
 
-def sigma_ratio(accuracies: Sequence[float], noise: float) -> Interval:
-    """sigma_run / sigma_samp with a chi-square interval (sigma_samp taken as known)."""
+@dataclass(frozen=True)
+class Noise:
+    """`sigma_samp` squared: the larger of the analytic and the measured value."""
+
+    variance: float
+    analytic: float
+    measured: float | None
+    # Degrees of freedom of `variance` when it is the measured one, else None.
+    df: int | None
+
+
+def evaluation_noise(analytic: float, replicates: Sequence[Sequence[float]]) -> Noise:
+    """Compare with the pooled variance over re-evaluations of the same models.
+
+    `replicates` holds one list of accuracies per re-evaluated model.
+    """
+    groups = [np.asarray(g, dtype=float) for g in replicates if len(g) > 1]
+    if not groups:
+        return Noise(analytic, analytic, None, None)
+    df = sum(len(g) - 1 for g in groups)
+    measured = float(sum(np.sum((g - g.mean()) ** 2) for g in groups) / df)
+    if measured <= analytic:
+        return Noise(analytic, analytic, measured, None)
+    return Noise(measured, analytic, measured, df)
+
+
+def sigma_ratio(accuracies: Sequence[float], noise: float, noise_df: int | None = None) -> Interval:
+    """sigma_run / sigma_samp with its 95% interval.
+
+    Without `noise_df` the noise is taken as known (chi-square); with it the noise
+    is itself an estimate and the interval comes from the F distribution.
+    """
     values = np.asarray(accuracies, dtype=float)
     ratio = values.std(ddof=1) / np.sqrt(noise)
     df = len(values) - 1
-    upper_tail, lower_tail = distributions.chi2.ppf([(1 + LEVEL) / 2, (1 - LEVEL) / 2], df)
-    return Interval(
-        float(ratio),
-        float(ratio * np.sqrt(df / upper_tail)),
-        float(ratio * np.sqrt(df / lower_tail)),
-    )
+    tails = [(1 + LEVEL) / 2, (1 - LEVEL) / 2]
+    if noise_df is None:
+        quantiles = distributions.chi2.ppf(tails, df) / df
+    else:
+        quantiles = distributions.f.ppf(tails, df, noise_df)
+    low, high = ratio / np.sqrt(quantiles)
+    return Interval(float(ratio), float(low), float(high))
+
+
+def exchange_test(correct: np.ndarray, *, resamples: int = 20_000, seed: int = SEED) -> float:
+    """p-value for "re-evaluations differ more than independent sampling allows".
+
+    `correct` has shape (questions, evaluations, samples). Under the null the
+    samples of a question are exchangeable between evaluations.
+    """
+    flat = np.asarray(correct, dtype=float).reshape(len(correct), -1)
+
+    def spread(values: np.ndarray) -> float:
+        return values.reshape(correct.shape).mean(axis=(0, 2)).std(ddof=1)
+
+    observed = spread(flat)
+    rng = np.random.default_rng(seed)
+    exceeding = sum(spread(rng.permuted(flat, axis=1)) >= observed for _ in range(resamples))
+    return float((exceeding + 1) / (resamples + 1))
 
 
 def reversal_rate(first: Sequence[float], second: Sequence[float], *, matched: bool) -> float:

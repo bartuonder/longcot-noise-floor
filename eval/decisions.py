@@ -30,22 +30,29 @@ def _accuracies(runs: Runs, keys: Sequence[tuple[int, int]]) -> list[float]:
     return [float(runs[key].accuracy.mean()) for key in keys]
 
 
-def rq2(base: Evaluation, full: Runs, lora: Runs) -> dict[str, Any]:
-    """Is run-to-run variation above sampling noise, and can one run reverse a result?"""
+def rq2(
+    base: Evaluation, full: Runs, lora: Runs, replicates: Sequence[Sequence[float]]
+) -> dict[str, Any]:
+    """Is run-to-run variation above sampling noise, and can one run reverse a result?
+
+    `replicates` are the accuracies of repeated evaluations, one list per model.
+    """
     keys = sorted(full)
     if sorted(lora) != keys:
         raise ValueError("Full and LoRA runs must cover the same subsets and seeds")
     groups = {"full": full, "lora": lora}
     values = {name: _accuracies(runs, keys) for name, runs in groups.items()}
     ratios: dict[str, Interval] = {}
+    noises: dict[str, stats.Noise] = {}
     reversals = {
         "lora_vs_full_matched": stats.reversal_rate(values["lora"], values["full"], matched=True),
         "lora_vs_full_all": stats.reversal_rate(values["lora"], values["full"], matched=False),
     }
     base_accuracy = float(base.accuracy.mean())
     for name, runs in groups.items():
-        noise = float(np.mean([stats.sampling_variance(runs[k]) for k in keys]))
-        ratios[name] = stats.sigma_ratio(values[name], noise)
+        analytic = float(np.mean([stats.sampling_variance(runs[k]) for k in keys]))
+        noise = noises[name] = stats.evaluation_noise(analytic, replicates)
+        ratios[name] = stats.sigma_ratio(values[name], noise.variance, noise.df)
         reversals[f"{name}_vs_base"] = stats.reversal_rate(
             values[name], [base_accuracy], matched=False
         )
@@ -64,7 +71,12 @@ def rq2(base: Evaluation, full: Runs, lora: Runs) -> dict[str, Any]:
         if noisy or reversed_somewhere
         else "not supported"
     )
-    return {"verdict": verdict, "sigma_ratio": ratios, "reversal_rates": reversals}
+    return {
+        "verdict": verdict,
+        "sigma_ratio": ratios,
+        "noise": noises,
+        "reversal_rates": reversals,
+    }
 
 
 def rq3(full: Runs, lora: Runs) -> dict[str, Any]:
