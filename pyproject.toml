@@ -1,0 +1,21 @@
+[project]
+name = "longcot-noise-floor"
+version = "0.1.0"
+description = "Long chain-of-thought degradation in small language models"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Bartu Önder" }]
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "N", "SIM", "UP", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers"
+markers = ["gpu: needs a CUDA device; runs on cloud pods only"]
