@@ -13,6 +13,7 @@ from typing import Any
 
 import torch
 from torch import nn
+from torch.autograd import DeviceType
 
 from bench import common
 from scripts.tables import write_csv
@@ -104,7 +105,10 @@ def profile(
     out.mkdir(parents=True, exist_ok=True)
     prof.export_chrome_trace(str(out / "trace.json"))
     key = "self_device_time_total" if device.type == "cuda" else "self_cpu_time_total"
-    events = sorted(prof.key_averages(), key=lambda e: getattr(e, key), reverse=True)
+    # An operator carries the time of the kernels it launched, so listing the
+    # kernel events as well would count that time twice.
+    operators = [e for e in prof.key_averages() if e.device_type == DeviceType.CPU]
+    events = sorted(operators, key=lambda e: getattr(e, key), reverse=True)
     total = sum(getattr(e, key) for e in events) or 1
     return [
         {
