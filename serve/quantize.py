@@ -52,6 +52,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--scheme", choices=list(SCHEMES), required=True)
     parser.add_argument("--calibration", type=Path, required=True, help="a training subset")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--record", type=Path, required=True, help="calibration record")
     args = parser.parse_args(argv)
 
     model = AutoModelForCausalLM.from_pretrained(
@@ -78,7 +79,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     oneshot(model=model, recipe=recipe(args.scheme), **options)
     model.save_pretrained(args.out, save_compressed=True)
     tokenizer.save_pretrained(args.out)
-    atomic_write_text(args.out / "quantization.json", json.dumps(record, indent=2) + "\n")
+    atomic_write_text(args.record, json.dumps(record, indent=2) + "\n")
 
 
 if __name__ == "__main__":

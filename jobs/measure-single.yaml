@@ -1,0 +1,93 @@
+run_id: measure-single
+purpose: attention, compile, loss kernel and inference measurements
+gpu_type: NVIDIA A40
+gpu_count: 1
+disk_gb: 40
+estimated_hours: 1.25
+environments:
+- train
+- vllm
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+  progress: []
+  stall_minutes: 30.0
+- name: gpu-tests
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - pytest
+  - tests/test_gpu_packing.py
+  - tests/test_kernel.py
+  - -m
+  - gpu
+  - -v
+  progress: []
+  stall_minutes: 30.0
+- name: attention
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - bench.attention
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: compile
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - bench.compile
+  - --data
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: kernel
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - bench.kernel
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: inference-hf
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.throughput
+  - --backend
+  - hf
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: inference-vllm
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.throughput
+  - --backend
+  - vllm
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  progress: []
+  stall_minutes: 30.0
+persistent_gb: 50
+after_upload: delete

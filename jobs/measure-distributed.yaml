@@ -1,0 +1,83 @@
+run_id: measure-distributed
+purpose: DDP and FSDP scaling
+gpu_type: NVIDIA A40
+gpu_count: 4
+disk_gb: 40
+estimated_hours: 0.75
+environments:
+- train
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+  progress: []
+  stall_minutes: 30.0
+- name: gpu-tests
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - pytest
+  - tests/test_distributed.py
+  - -v
+  progress: []
+  stall_minutes: 30.0
+- name: distributed-1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - torch.distributed.run
+  - --standalone
+  - --nproc_per_node=1
+  - -m
+  - bench.distributed
+  - --data
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: distributed-2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - torch.distributed.run
+  - --standalone
+  - --nproc_per_node=2
+  - -m
+  - bench.distributed
+  - --data
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: distributed-4
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - torch.distributed.run
+  - --standalone
+  - --nproc_per_node=4
+  - -m
+  - bench.distributed
+  - --data
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{out}/system'
+  progress: []
+  stall_minutes: 30.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  progress: []
+  stall_minutes: 30.0
+persistent_gb: 50
+after_upload: delete
