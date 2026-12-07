@@ -19,6 +19,19 @@ class RunPodError(RuntimeError):
         self.status = status
 
 
+def _describe(error: urllib.error.HTTPError, secrets: list[str]) -> str:
+    """The problem description, with every secret we sent blanked out."""
+    try:
+        problem = json.loads(error.read())
+        parts = [problem.get(name) for name in ("title", "detail", "errors")]
+        message = "; ".join(str(part) for part in parts if part) or str(error.reason)
+    except (ValueError, AttributeError):
+        message = str(error.reason)
+    for secret in secrets:
+        message = message.replace(secret, "<redacted>")
+    return message[:600]
+
+
 class RunPod:
     def __init__(self, api_key: str, *, opener: Callable[..., Any] = urllib.request.urlopen):
         self._api_key = api_key
@@ -46,12 +59,9 @@ class RunPod:
             with self._open(request, timeout=60) as response:
                 payload = response.read()
         except urllib.error.HTTPError as error:
-            # Only the problem title: a full body could echo request values.
-            try:
-                message = json.loads(error.read()).get("title", error.reason)
-            except (ValueError, AttributeError):
-                message = error.reason
-            raise RunPodError(error.code, str(message)) from None
+            sent = [v for k, v in (body or {}).get("env", {}).items() if k != "PUBLIC_KEY"]
+            secrets = [self._api_key, *(v for v in sent if len(v) >= 8)]
+            raise RunPodError(error.code, _describe(error, secrets)) from None
         return json.loads(payload) if payload else None
 
     def list_pods(self) -> list[dict]:

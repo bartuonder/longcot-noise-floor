@@ -111,7 +111,7 @@ def test_api_requests_and_errors():
         if request.method == "DELETE":
             raise urllib.error.HTTPError(request.full_url, 404, "gone", {}, io.BytesIO(b"{}"))
         if request.method == "POST":
-            body = io.BytesIO(b'{"title": "no capacity", "detail": "secret"}')
+            body = io.BytesIO(b'{"title": "no capacity", "detail": "got hf_secret_123"}')
             raise urllib.error.HTTPError(request.full_url, 409, "conflict", {}, body)
         return Response(b'{"pods": [{"id": "a"}]}')
 
@@ -119,8 +119,8 @@ def test_api_requests_and_errors():
     assert api.list_pods() == [{"id": "a"}]
     api.terminate_pod("a")
     with pytest.raises(RunPodError, match="no capacity") as error:
-        api.create_pod({})
-    assert "secret" not in str(error.value)
+        api.create_pod({"env": {"HF_TOKEN": "hf_secret_123"}})
+    assert "got <redacted>" in str(error.value)
     assert seen[1] == ("DELETE", "https://api.runpod.io/v2/pods/a")
 
 
