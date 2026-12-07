@@ -1,0 +1,98 @@
+# Verification log
+
+Facts checked against primary sources. All entries dated 2026-12-07.
+
+## Through the Valley (the replicated study)
+
+Source: <https://arxiv.org/abs/2506.07712> (v2, 1 Oct 2025), PDF read in full.
+
+| Item | Result |
+| --- | --- |
+| Venue | Reported as EMNLP 2025 main, pp. 4972-4992. UNVERIFIED: the arXiv PDF does not state it. |
+| Models | Nine instruct models including Qwen2.5-0.5B and 1.5B. Full-parameter SFT only. |
+| Table 2, 8k row | 4 epochs, batch 8, lr 5e-5, AdamW, cosine, warmup 0.05, bf16, max length 16384. |
+| Batch size scope | Not stated whether per device or global (8 x H100 were used). |
+| Not specified | Weight decay, betas, gradient clipping, master weight precision, prompt text, repetition penalty, top-k. |
+| Data | OpenR1-Math-220k (about 225k problems), one correct trace per problem, traces over 16,384 tokens removed (<1%). |
+| Evaluation | AIME24, AMC23, MATH500; T=0.6, top-p 0.95; k=8/8/4; 16,384 tokens; avg@k. Uses Qwen2.5-Math and UltraEval. |
+| Length claim | Section 2.3, Figures 1, 2 and 11 (mean tokens over 4,000 MATH500 responses). |
+| Seeds or variance | No multi-seed runs, error bars or variance reported anywhere, appendices included. |
+
+Values read from Figures 1 and 11 (plot reading, about 0.2 points of precision):
+
+| Qwen2.5-0.5B-Instruct | base | 8k | 220k |
+| --- | --- | --- | --- |
+| Mean of three benchmarks (%) | 14.4 | 7.3 | 12.9 |
+| MATH500 (%) | 31.9 | 14.5 | 25.7 |
+| AMC23 (%) | 11.2 | 6.9 | 12.5 |
+| AIME24 (%) | 0.0 | 0.4 | 0.4 |
+| MATH500 response length (k tokens) | about 0.9 | about 9.0 | about 9.4 |
+
+For Qwen2.5-1.5B-Instruct, MATH500 reads 53.2 (base) and 41.4 (8k).
+
+Inconsistency: the text says 0.5B ends at 11% after 220k examples, while Figure 1
+shows about 12.9%. This project cites the figure and says so.
+
+## Related work
+
+| Source | Verified claim |
+| --- | --- |
+| Hochlehnert et al., COLM 2025, <https://arxiv.org/abs/2504.07086> | Math reasoning scores are sensitive to sampling seed, decoding parameters, prompt format and hardware. Pass@1 swings are largest on AIME24 (30 items) and AMC23 (40 items). Variance is over evaluation runs, not training runs. |
+| Dodge et al., 2020, <https://arxiv.org/abs/2002.06305> | In BERT fine-tuning, weight initialization and data order contribute comparably to out-of-sample variance. |
+| Hsu et al., <https://arxiv.org/abs/2410.10989> | Liger kernels report on average 20% higher throughput and 60% less GPU memory across popular LLMs. The text read gives no separate figure for fused linear cross-entropy. |
+
+## Models
+
+Source: Hugging Face `config.json`, `generation_config.json` and model metadata.
+
+| | Qwen2.5-0.5B-Instruct | Qwen2.5-1.5B-Instruct |
+| --- | --- | --- |
+| Revision | `7ae557604adf67be50417f59c2c2f167def9a775` | `989aa7980e4cf806f80c7fef2b1adb7bc71aa306` |
+| License | Apache-2.0 | Apache-2.0 |
+| Layers / hidden / intermediate | 24 / 896 / 4864 | 28 / 1536 / 8960 |
+| Attention / KV heads, head dim | 14 / 2, 64 (hidden / heads) | 12 / 2, 128 (hidden / heads) |
+| Vocabulary, tied embeddings | 151936, yes | 151936, yes |
+
+Both ship `repetition_penalty=1.1`, `top_k=20`, `temperature=0.7`, `top_p=0.8` as
+generation defaults. Inference must override all four.
+
+Reported MATH scores of the base instruct models (Qwen2.5 technical report,
+<https://arxiv.org/abs/2412.15115>, Table 10): 34.4 (0.5B) and 55.2 (1.5B). The
+protocol differs from MATH-500 avg@4.
+
+## Datasets
+
+| Dataset | Revision | Size | License |
+| --- | --- | --- | --- |
+| `open-r1/OpenR1-Math-220k` | `e4e141ec9dea9f8326f4d347be56105859b2bd68` | default 93,733; extended 131,396; all 225,129 | Apache-2.0 |
+| `HuggingFaceH4/MATH-500` | `6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be` | 500 | none on card; upstream `hendrycks/math` is MIT |
+| `math-ai/amc23` | `80815d37005feb82cd7f8fbc6901d5d3eff43057` | 40 | none stated |
+| `math-ai/aime24` | `83a7f387baaa524a8bda0022eac0541582297103` | 30 | Apache-2.0 (card) |
+
+The paper links `AI-MO/aimo-validation-amc` and `-aime`, which are larger
+multi-year sets; the 40 and 30 item subsets above are used instead.
+Released generations will carry question ids, not benchmark text.
+
+Pending: trace length distribution of OpenR1-Math under the Qwen tokenizer.
+
+## Quantization tools
+
+| Item | Result |
+| --- | --- |
+| AutoAWQ | Archived and officially deprecated (<https://github.com/casper-hansen/AutoAWQ>). |
+| llm-compressor 0.7.1 | Supports AWQ; shares `compressed-tensors==0.11.0` with vLLM 0.11.0. |
+
+## RunPod
+
+Sources: <https://docs.runpod.io> (REST v2 reference, pods, storage, billing).
+
+| Item | Result |
+| --- | --- |
+| API | `https://api.runpod.io/v2`, bearer token. REST v1 is retired. |
+| Pods | `POST /pods`, `GET /pods`, `POST /pods/{id}/action`, `DELETE /pods/{id}`. |
+| Prices | `GET /catalog/gpus?include=AVAILABILITY&product=POD&cloud=SECURE`. |
+| Self-termination | `RUNPOD_POD_ID` and a pod-scoped `RUNPOD_API_KEY` are injected. What that key may do is not documented, so it must be tested. |
+| Network volume | $0.07 per GB-month (first TB), bound to one data center, Secure Cloud only, concurrent writers may corrupt data. |
+| Spot pods | No interruptible option in API v2. |
+| Registry | Private images use a stored registry credential id. |
+| Account | Hourly spend limit 80 USD (`GET /account/limits`). No documented pod or GPU count limit. Auto-reload is a console-only setting. |
