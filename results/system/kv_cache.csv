@@ -1,0 +1,3 @@
+model,kv_dtype,computed_bytes_per_token,measured_bytes_per_token,pool_gib,pool_tokens,sequences_of_16384_tokens,gpu,pod_id
+Qwen/Qwen2.5-0.5B-Instruct,bfloat16,12288,12288.7,37.62,3287104,200,NVIDIA A40,0sq4j93mm8iasy
+Qwen/Qwen2.5-1.5B-Instruct,bfloat16,28672,28675.2,35.65,1334912,81,NVIDIA A40,0sq4j93mm8iasy
