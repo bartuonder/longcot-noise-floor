@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Long-CoT Degradation in Small Models"
+type: software
+authors:
+  - given-names: Bartu
+    family-names: Önder
+license: MIT
+repository-code: "https://github.com/bartuonder/longcot-noise-floor"
