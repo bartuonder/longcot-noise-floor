@@ -1,0 +1,76 @@
+# System measurements
+
+These measurements are separate from the study: no study run uses code from `bench/`,
+`serve/` or `src/kernels/`. Every result row names its GPU type and pod. Tables go to
+`results/system/`; the report includes the ones that exist.
+
+| Table | Code | Job file |
+|---|---|---|
+| `throughput.csv` (packing, micro-batch size) | training logs | `scripts/make_jobs.py` (bench job) |
+| `attention.csv` | `bench/attention.py` | `jobs/measure-single.yaml` |
+| `compile.csv`, `profile_ops.csv` | `bench/compile.py` | `jobs/measure-single.yaml` |
+| `kernel.csv` | `bench/kernel.py` | `jobs/measure-single.yaml` |
+| `inference.csv` | `serve/throughput.py` | `jobs/measure-single.yaml` |
+| `distributed.csv` | `bench/distributed.py` | `jobs/measure-distributed.yaml` |
+| `quantization.csv` | `serve/quant_report.py` | `jobs/measure-quantization.yaml` |
+| `kv_cache.csv` | `serve/kv_cache.py` | from the engine logs of any evaluation |
+
+## Attention backends
+
+One full fine-tuning step (forward and backward, no optimizer) on a single unpacked
+sequence of 2k to 16k tokens, so that eager, SDPA and FlashAttention-2 do the same work.
+Two warm-up steps, five timed ones; median and quartiles. Running out of memory is a result.
+
+## torch.compile and the profiler
+
+The backbone is compiled and fed the first packed micro-batches of training, whose lengths
+differ from step to step. `graphs_later_steps` counts graphs compiled after the first step.
+A third mode pads packed rows to a multiple of a bucket size. The profiler saves a Chrome
+trace and the operators with the most self time.
+
+## Fused linear and cross-entropy
+
+`src/kernels/` holds a Triton kernel that computes the loss with an online softmax and
+overwrites the logits with their gradient. It is a benchmark only: training uses the PyTorch
+reference in `src/train/loss.py`. The benchmark compares full logits, that reference, the
+kernel and Liger's `LigerFusedLinearCrossEntropyLoss`, with a trainable and a frozen head.
+Memory is what is allocated above the inputs.
+
+Tests compare loss and gradients with the reference: 1e-5 relative in fp32 and 1e-2 in bf16.
+Without a GPU they run in Triton's interpreter (Linux only).
+
+## DDP and FSDP
+
+Weak scaling of full fine-tuning on 1, 2 and 4 GPUs of one pod: every GPU processes three
+micro-batches per step, and efficiency is throughput_N / (N x throughput_1). Gradients are
+communicated once per step, after every micro-batch, or (DDP, as a baseline) never.
+`nccl_share` is the device time of NCCL operations relative to the step's wall time.
+`nvidia-smi topo -m` and the NCCL variables are saved with the results.
+
+A test checks that two processes give the loss and gradients of one. It runs on CPU with
+gloo and again on the pod's GPUs. With gloo, FSDP's default averaging reduction returned the
+sum, so the CPU path sums and divides explicitly; the GPU path keeps FSDP's defaults.
+
+## Inference
+
+HF `generate` with static batches against vLLM with the same number of requests in flight,
+at concurrency 1, 8, 32 and 128. Both get the same prompts and the same requested length per
+request (uniform between 64 and 1024 tokens); only requested tokens are counted.
+
+KV cache bytes per token are 2 x layers x KV heads x head dimension x bytes. The computed
+value matches the pool that vLLM reports to within 0.02%.
+
+## Quantization
+
+Base, one merged LoRA model and one full model (subset 1, seed 1), each served as bf16,
+FP8 weights and activations (`FP8_DYNAMIC`), bf16 weights with an FP8 KV cache, and AWQ
+4-bit. MATH-500 with 8 samples per question, paired with the bf16 evaluation on the same
+GPU. AWQ is calibrated on the first 256 traces of subset 1, truncated to 2048 tokens.
+
+vLLM 0.11.0 does not support FP8 W8A8 on Ampere GPUs, so this job runs on an Ada or Hopper
+card and not on the A40 used for training; its speeds are not comparable with the other
+tables.
+
+Teacher-forced negative log-likelihood by position in the response is measured on fixed
+validation traces. It has no sampling noise, whereas accuracy differences of the expected
+size may not be separable from it.
