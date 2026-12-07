@@ -130,6 +130,8 @@ pyyaml==6.0.3
     #   huggingface-hub
     #   peft
     #   transformers
+rapidfuzz==3.14.1
+    # via -r requirements.txt
 regex==2025.9.18
     # via transformers
 requests==2.32.5

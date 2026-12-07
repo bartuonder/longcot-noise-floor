@@ -6,6 +6,7 @@ pyarrow==21.0.0
 pydantic
 pytest
 pyyaml
+rapidfuzz
 ruff==0.17.6
 torch==2.8.0
 transformers==4.55.2
