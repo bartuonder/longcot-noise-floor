@@ -18,7 +18,14 @@ make lint test
 
 ## Layout
 
-- `src/common/`: config loading, run metadata, logging and file helpers
+- `src/common/`: config loading, run metadata, logging and git guards
+- `src/data/`: trace selection, contamination filter, subsets and tokenization
+- `src/train/`: training loop, packing, checkpoints and model export
+- `eval/`: verifier, benchmarks, generation, metrics
+- `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
+- `configs/`, `jobs/`: run configurations and pod job files
+- `results/data/`: id lists and statistics of the training subsets
+- `docs/`: preregistration, verification notes, deviations and design
 - `tests/`: CPU tests; tests marked `gpu` are skipped without CUDA
 
 ## License
