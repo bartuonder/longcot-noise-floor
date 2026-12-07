@@ -73,6 +73,10 @@ The paper links `AI-MO/aimo-validation-amc` and `-aime`, which are larger
 multi-year sets; the 40 and 30 item subsets above are used instead.
 Released generations will carry question ids, not benchmark text.
 
+Schema of config `all` (all 20 shards read): `finish_reasons` is null in 209,896
+of 225,129 rows; there are 190,300 distinct `uuid` values; 196,281 rows have a
+trace meeting the `prereg-v1.1` rule.
+
 Pending: trace length distribution of OpenR1-Math under the Qwen tokenizer.
 
 ## Quantization tools
