@@ -44,7 +44,7 @@ Without a GPU they run in Triton's interpreter (Linux only).
 Weak scaling of full fine-tuning on 1, 2 and 4 GPUs of one pod: every GPU processes three
 micro-batches per step, and efficiency is throughput_N / (N x throughput_1). Gradients are
 communicated once per step, after every micro-batch, or (DDP, as a baseline) never.
-`nccl_share` is the device time of NCCL operations relative to the step's wall time.
+`nccl_share` is the device time of NCCL kernels relative to the step's wall time.
 `nvidia-smi topo -m` and the NCCL variables are saved with the results.
 
 A test checks that two processes give the loss and gradients of one. It runs on CPU with

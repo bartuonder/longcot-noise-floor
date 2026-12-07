@@ -21,6 +21,7 @@ from typing import Any
 import torch
 import torch.distributed as dist
 from torch import nn
+from torch.autograd import DeviceType
 from torch.distributed.device_mesh import init_device_mesh
 from torch.distributed.fsdp import FSDPModule, fully_shard
 from torch.nn.parallel import DistributedDataParallel
@@ -137,7 +138,7 @@ def rank_steps(
 
 
 def nccl_share(step: Callable[[], object], device: torch.device) -> float | str:
-    """Device time of NCCL operations relative to the step's wall time."""
+    """Device time of NCCL kernels relative to the step's wall time."""
     if device.type != "cuda":
         return ""
     activities = [torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA]
@@ -146,7 +147,11 @@ def nccl_share(step: Callable[[], object], device: torch.device) -> float | str:
         step()
         common.synchronize(device)
         wall = time.perf_counter() - started
-    spent = sum(e.device_time_total for e in prof.key_averages() if e.key.startswith("nccl:"))
+    spent = sum(
+        e.self_device_time_total
+        for e in prof.key_averages()
+        if e.device_type == DeviceType.CUDA and "ncclDevKernel" in e.key
+    )
     return round(spent / 1e6 / wall, 4) if spent else ""
 
 
