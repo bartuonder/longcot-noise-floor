@@ -23,6 +23,7 @@ make lint test
 - `src/train/`: training loop, packing, checkpoints and model export
 - `eval/`: verifier, benchmarks, generation, metrics
 - `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
+- `scripts/storage.py`: private result repository with checksum verification
 - `configs/`, `jobs/`: run configurations and pod job files
 - `results/data/`: id lists and statistics of the training subsets
 - `docs/`: preregistration, verification notes, deviations and design

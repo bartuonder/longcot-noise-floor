@@ -11,8 +11,13 @@
 - **CSV is the record.** Dashboards only mirror it; reported numbers come from
   `results/`.
 - **Pods bootstrap from a stock image.** `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`
-  plus `docker/install_envs.sh`; the start command also holds a timer that deletes
-  the pod after 1.25 times the approved hours (verified on a test pod, 2026-12-07).
+  plus `docker/install_envs.sh`.
+- **Results leave the pod before the pod does.** Outputs and the newest checkpoint
+  go to a private Hugging Face repository and are compared with the server's
+  checksums; only then does the pod delete itself. A timer in the start command
+  fires after 1.25 times the approved hours: it deletes a verified pod and stops
+  (keeping the volume disk) an unverified one. The home machine downloads from the
+  repository.
 - **Packing and micro-batch size** (A40, `results/system/throughput.csv`): packing is
   about 10% faster than padding for Full 0.5B; micro-batches above 16,384 tokens
   add at most 5%, so 16,384 is kept.
