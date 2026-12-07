@@ -18,3 +18,9 @@
 | Date | Change | Reason |
 | --- | --- | --- |
 | 2026-12-07 | `prereg-v1.1`: a missing finish reason is accepted; one closing `</think>` required. | The field is empty in 93% of rows. Made before any training or evaluation. |
+
+## Compute
+
+| Date | Rule | Effect on results |
+| --- | --- | --- |
+| 2026-12-07 | Training, evaluation and measurements run only on rented GPUs. A local consumer GPU may run short tests and debugging with small models. | None: no number from the local GPU enters a result, a table or the report. |
