@@ -1,0 +1,6 @@
+*
+!requirements-gpu.lock
+!requirements-vllm.lock
+!requirements-quant.lock
+!docker/install_envs.sh
+!docker/start.sh
