@@ -1,0 +1,5 @@
+# LoRA r=64, alpha=128. The learning rate is chosen by the pilot (validation loss)
+# and set by the job file, as are run id, data and seed.
+model: Qwen/Qwen2.5-0.5B-Instruct
+model_revision: 7ae557604adf67be50417f59c2c2f167def9a775
+method: lora
