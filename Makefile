@@ -10,8 +10,20 @@ setup:
 	uv venv --allow-existing --python 3.12 .venv
 	uv pip sync --python .venv --torch-backend cpu requirements.lock
 
+# Cut-off keeps transitive packages contemporary with the pinned vLLM release.
+COMPILE := uv pip compile --python-version 3.12 --no-header --exclude-newer 2025-10-15
+COMPILE += --exclude-newer-package math-verify=2026-02-01
+COMPILE += --exclude-newer-package latex2sympy2-extended=2026-02-01
+COMPILE += --exclude-newer-package ruff=2026-12-07
+CPU_FLAGS := --universal --torch-backend cpu --emit-index-url
+CPU_FLAGS += --exclude-newer-package torch=2026-12-07
+GPU_PLATFORM := --python-platform x86_64-manylinux_2_28
+
 lock:
-	uv pip compile --universal --python-version 3.12 --torch-backend cpu --emit-index-url --no-header requirements.txt -o requirements.lock
+	$(COMPILE) $(CPU_FLAGS) requirements.txt -o requirements.lock
+	$(COMPILE) $(GPU_PLATFORM) requirements-gpu.txt -o requirements-gpu.lock
+	$(COMPILE) $(GPU_PLATFORM) requirements-vllm.txt -o requirements-vllm.lock
+	$(COMPILE) $(GPU_PLATFORM) requirements-quant.txt -o requirements-quant.lock
 
 lint:
 	$(PY) -m ruff check .

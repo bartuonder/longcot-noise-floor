@@ -1,54 +1,192 @@
 --index-url https://pypi.org/simple
 
-annotated-types==0.8.0
+accelerate==1.10.1
+    # via peft
+aiohappyeyeballs==2.6.1
+    # via aiohttp
+aiohttp==3.13.0
+    # via fsspec
+aiosignal==1.4.0
+    # via aiohttp
+annotated-types==0.7.0
     # via pydantic
+antlr4-python3-runtime==4.13.2
+    # via latex2sympy2-extended
+attrs==25.4.0
+    # via aiohttp
+certifi==2025.10.5
+    # via requests
+charset-normalizer==3.4.4
+    # via requests
 colorama==0.4.6 ; sys_platform == 'win32'
-    # via pytest
-filelock==4.3.3
-    # via torch
-fsspec==2026.9.0
-    # via torch
-iniconfig==2.3.1
+    # via
+    #   pytest
+    #   tqdm
+datasets==4.0.0
+    # via -r requirements.txt
+dill==0.3.8
+    # via
+    #   datasets
+    #   multiprocess
+filelock==3.20.0
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   torch
+    #   transformers
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2025.3.0
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   torch
+hf-xet==1.1.10 ; platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
+    # via huggingface-hub
+huggingface-hub==0.35.3
+    # via
+    #   accelerate
+    #   datasets
+    #   peft
+    #   tokenizers
+    #   transformers
+idna==3.11
+    # via
+    #   requests
+    #   yarl
+iniconfig==2.1.0
     # via pytest
 jinja2==3.1.6
     # via torch
-markupsafe==3.0.4
+latex2sympy2-extended==1.11.0
+    # via math-verify
+markupsafe==3.0.3
     # via jinja2
+math-verify==0.9.0
+    # via -r requirements.txt
 mpmath==1.3.0
     # via sympy
-networkx==3.7
+multidict==6.7.0
+    # via
+    #   aiohttp
+    #   yarl
+multiprocess==0.70.16
+    # via datasets
+networkx==3.5
     # via torch
-numpy==2.5.5
+numpy==2.3.2
+    # via
+    #   -r requirements.txt
+    #   accelerate
+    #   datasets
+    #   pandas
+    #   peft
+    #   transformers
+packaging==25.0
+    # via
+    #   accelerate
+    #   datasets
+    #   huggingface-hub
+    #   peft
+    #   pytest
+    #   transformers
+pandas==2.3.3
+    # via datasets
+peft==0.17.1
     # via -r requirements.txt
-packaging==26.4
+pluggy==1.6.0
     # via pytest
-pluggy==1.7.0
-    # via pytest
-pydantic==2.14.4
+propcache==0.4.1
+    # via
+    #   aiohttp
+    #   yarl
+psutil==7.1.0
+    # via
+    #   accelerate
+    #   peft
+pyarrow==21.0.0
+    # via datasets
+pydantic==2.12.2
     # via -r requirements.txt
-pydantic-core==2.50.5
+pydantic-core==2.41.4
     # via pydantic
-pygments==2.21.0
+pygments==2.19.2
     # via pytest
-pytest==9.2.0
+pytest==8.4.2
     # via -r requirements.txt
-pyyaml==6.0.4
-    # via -r requirements.txt
+python-dateutil==2.9.0.post0
+    # via pandas
+pytz==2025.2
+    # via pandas
+pyyaml==6.0.3
+    # via
+    #   -r requirements.txt
+    #   accelerate
+    #   datasets
+    #   huggingface-hub
+    #   peft
+    #   transformers
+regex==2025.9.18
+    # via transformers
+requests==2.32.5
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   transformers
 ruff==0.17.6
     # via -r requirements.txt
-setuptools==84.2.1
-    # via torch
-sympy==1.14.0
-    # via torch
-torch==2.15.0 ; sys_platform == 'darwin'
-    # via -r requirements.txt
-torch==2.15.0+cpu ; sys_platform != 'darwin'
-    # via -r requirements.txt
-typing-extensions==4.16.0
+safetensors==0.6.2
     # via
+    #   accelerate
+    #   peft
+    #   transformers
+setuptools==80.9.0
+    # via torch
+six==1.17.0
+    # via python-dateutil
+sympy==1.14.0
+    # via
+    #   latex2sympy2-extended
+    #   torch
+tokenizers==0.21.4
+    # via transformers
+torch==2.8.0 ; sys_platform == 'darwin'
+    # via
+    #   -r requirements.txt
+    #   accelerate
+    #   peft
+torch==2.8.0+cpu ; sys_platform != 'darwin'
+    # via
+    #   -r requirements.txt
+    #   accelerate
+    #   peft
+tqdm==4.67.1
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   peft
+    #   transformers
+transformers==4.55.2
+    # via
+    #   -r requirements.txt
+    #   peft
+typing-extensions==4.15.0
+    # via
+    #   aiosignal
+    #   huggingface-hub
     #   pydantic
     #   pydantic-core
     #   torch
     #   typing-inspection
-typing-inspection==0.4.5
+typing-inspection==0.4.2
     # via pydantic
+tzdata==2025.2
+    # via pandas
+urllib3==2.5.0
+    # via requests
+xxhash==3.6.0
+    # via datasets
+yarl==1.22.0
+    # via aiohttp
