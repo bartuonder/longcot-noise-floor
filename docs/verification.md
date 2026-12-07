@@ -77,7 +77,11 @@ Schema of config `all` (all 20 shards read): `finish_reasons` is null in 209,896
 of 225,129 rows; there are 190,300 distinct `uuid` values; 196,281 rows have a
 trace meeting the `prereg-v1.1` rule.
 
-Pending: trace length distribution of OpenR1-Math under the Qwen tokenizer.
+Subset build (2026-12-07, `results/data/summary.json`): 162,212 distinct problems
+have an eligible trace; 4 match a benchmark problem and are removed. Of the 24,406
+examples tokenized to fill the subsets, 206 (0.84%) exceed 16,384 tokens (prompt
+plus trace), consistent with the paper's "less than 1%". Median length of subset 1
+is 3,398 tokens, 95th percentile 11,491; one epoch is about 35.2 M tokens.
 
 ## Quantization tools
 
