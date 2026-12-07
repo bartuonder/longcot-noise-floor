@@ -76,7 +76,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             "max_length": CALIBRATION_LENGTH,
             "sha256": digest(rows),
         }
-    oneshot(model=model, recipe=recipe(args.scheme), **options)
+    # The head is not quantized, so it can stay tied to the embeddings. Untying (the
+    # default) would add a full copy of them to the weights of every quantized model.
+    oneshot(model=model, recipe=recipe(args.scheme), tie_word_embeddings=True, **options)
     model.save_pretrained(args.out, save_compressed=True)
     tokenizer.save_pretrained(args.out)
     atomic_write_text(args.record, json.dumps(record, indent=2) + "\n")
