@@ -44,14 +44,10 @@ def checksum_stage() -> Stage:
     )
 
 
-def base_eval_job(gpu_type: str, hours: float) -> Job:
-    stages = [
-        eval_stage(f"eval-{model_id}", model=model, revision=revision, model_id=model_id)
-        for model_id, (model, revision) in BASE_MODELS.items()
-    ]
+def replicate_stages(seeds: Sequence[int]) -> list[Stage]:
+    """Independent sampling seeds to check the evaluation noise estimate."""
     model, revision = BASE_MODELS["base-0.5b"]
-    # Independent sampling seeds to check the evaluation noise estimate.
-    stages += [
+    return [
         eval_stage(
             f"eval-replicate-{seed}",
             model=model,
@@ -61,8 +57,16 @@ def base_eval_job(gpu_type: str, hours: float) -> Job:
             base_seed=seed,
             folder=f"replicate-{seed}",
         )
-        for seed in (1, 2, 3)
+        for seed in seeds
     ]
+
+
+def base_eval_job(gpu_type: str, hours: float) -> Job:
+    stages = [
+        eval_stage(f"eval-{model_id}", model=model, revision=revision, model_id=model_id)
+        for model_id, (model, revision) in BASE_MODELS.items()
+    ]
+    stages += replicate_stages((1, 2, 3))
     return Job(
         run_id="base-eval",
         purpose="base model evaluation",
@@ -140,6 +144,8 @@ def lr_pilot_job(gpu_type: str, hours: float) -> Job:
             )
             for rate in ("1e-4", "2e-4")
         ),
+        # The base evaluation pod ran out of time before these two.
+        *replicate_stages((2, 3)),
         checksum_stage(),
     ]
     return Job(
@@ -148,7 +154,6 @@ def lr_pilot_job(gpu_type: str, hours: float) -> Job:
         gpu_type=gpu_type,
         estimated_hours=hours,
         needs_data=True,
-        environments=["train"],
         stages=stages,
     )
 

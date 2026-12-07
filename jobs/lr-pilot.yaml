@@ -1,9 +1,7 @@
 run_id: lr-pilot
 purpose: LoRA learning rate pilot
 gpu_type: NVIDIA A40
-estimated_hours: 0.6
-environments:
-- train
+estimated_hours: 1.1
 needs_data: true
 stages:
 - name: check-data
@@ -52,6 +50,46 @@ stages:
   - validate_every=150
   progress:
   - lr-2e-4/metrics.csv
+- name: eval-replicate-2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/replicate-2'
+  - --base-seed
+  - '2'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-2/base-0.5b/math500.raw.jsonl
+  stall_minutes: 20.0
+- name: eval-replicate-3
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/replicate-3'
+  - --base-seed
+  - '3'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-3/base-0.5b/math500.raw.jsonl
+  stall_minutes: 20.0
 - name: checksums
   command:
   - '{venvs}/train/bin/python'
