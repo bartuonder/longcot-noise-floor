@@ -12,7 +12,8 @@ from eval.benchmarks import BENCHMARKS
 from eval.decisions import SMALLEST_EFFECT
 from eval.generate import Sampling
 from eval.stats import RESAMPLES
-from scripts.report.runs import is_variant, read_csv
+from scripts.report.runs import is_variant
+from scripts.tables import read_csv
 from src.common.config import load_config
 from src.common.files import atomic_write_text
 from src.train.config import TrainConfig

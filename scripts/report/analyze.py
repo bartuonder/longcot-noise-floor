@@ -5,8 +5,6 @@ what is there and skips the rules that need missing runs.
 """
 
 import argparse
-import csv
-import io
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -18,19 +16,10 @@ from eval.metrics import BUDGETS, CATEGORIES, summarize
 from scripts.make_jobs import Run, run_matrix
 from scripts.report import runs as loading
 from scripts.report.runs import Key, Loaded
-from src.common.files import atomic_write_text
+from scripts.tables import write_csv
 
 PRIMARY = "math500"
 CELLS = [(subset, seed) for subset in (1, 2, 3) for seed in (1, 2)]
-
-
-def write_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
-    buffer = io.StringIO()
-    names = list(dict.fromkeys(name for row in rows for name in row))
-    writer = csv.DictWriter(buffer, names, lineterminator="\n", restval="")
-    writer.writeheader()
-    writer.writerows(rows)
-    atomic_write_text(Path(path), buffer.getvalue())
 
 
 def interval(name: str, value: stats.Interval) -> dict[str, float]:

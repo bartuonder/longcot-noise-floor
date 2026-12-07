@@ -10,7 +10,7 @@ matplotlib.use("pdf")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
-from scripts.report.runs import read_csv  # noqa: E402
+from scripts.tables import read_csv  # noqa: E402
 
 # One fixed color per entity; base is the neutral reference.
 COLORS = {"base": "#666666", "full": "#257de0", "lora": "#f47230"}

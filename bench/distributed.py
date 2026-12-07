@@ -27,8 +27,7 @@ from torch.nn.parallel import DistributedDataParallel
 
 from bench import common
 from bench.compile import global_batches
-from scripts.report.analyze import write_csv
-from scripts.report.runs import read_csv
+from scripts.tables import read_csv, write_csv
 from src.train.config import TrainConfig
 from src.train.data import Example, MicroBatch, collate_packed, load_examples
 from src.train.loss import IGNORE_INDEX, chunked_cross_entropy

@@ -14,7 +14,7 @@ import torch
 import torch.nn.functional as F
 
 from bench import common
-from scripts.report.analyze import write_csv
+from scripts.tables import write_csv
 from src.common.device import get_device
 from src.train.loss import IGNORE_INDEX, chunked_cross_entropy
 

@@ -12,7 +12,8 @@ from eval.benchmarks import BENCHMARKS
 from eval.stats import Evaluation
 from scripts.make_jobs import run_matrix
 from scripts.report import analyze, figures, tex
-from scripts.report.runs import find_evaluations, read_csv
+from scripts.report.runs import find_evaluations
+from scripts.tables import read_csv
 
 REPO = Path(__file__).resolve().parents[1]
 

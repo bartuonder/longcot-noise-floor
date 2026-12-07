@@ -4,7 +4,6 @@ Layout: `<root>/<run>/<folder>/<model_id>/{meta.json,<benchmark>.jsonl}` for
 evaluations and `<root>/<run>/train/` for training logs.
 """
 
-import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +14,7 @@ from eval.benchmarks import BENCHMARKS
 from eval.metrics import Row
 from eval.runner import read_rows
 from eval.stats import Evaluation
+from scripts.tables import read_csv
 
 # Suffixes of the model ids written by the quantization measurements.
 SCHEMES = ("bf16", "fp8", "fp8kv", "awq")
@@ -66,11 +66,6 @@ def load(path: Path, benchmark: str) -> Loaded:
         totals[row["question_id"]] += row["num_tokens"]
     lengths = np.array([totals[q] / evaluation.samples for q in evaluation.questions])
     return Loaded(rows, evaluation, lengths)
-
-
-def read_csv(path: Path) -> list[dict[str, str]]:
-    with Path(path).open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
 
 
 def training_summary(run_dir: Path) -> dict[str, object] | None:

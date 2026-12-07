@@ -9,7 +9,7 @@ from typing import Any
 
 from huggingface_hub import hf_hub_download
 
-from scripts.report.analyze import write_csv
+from scripts.tables import write_csv
 
 SEQUENCE_TOKENS = 16_384
 DTYPE_BYTES = {"bfloat16": 2, "fp8": 1}

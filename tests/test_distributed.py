@@ -13,7 +13,7 @@ import pytest
 import torch
 
 from bench import common
-from scripts.report.runs import read_csv
+from scripts.tables import read_csv
 from src.train.loop import _batch_loss
 from src.train.model import prepare_model
 from tests.tiny import tiny_examples, tiny_model

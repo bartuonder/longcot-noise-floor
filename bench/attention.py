@@ -11,7 +11,7 @@ import torch
 from torch import nn
 
 from bench import common
-from scripts.report.analyze import write_csv
+from scripts.tables import write_csv
 from src.common.device import get_device
 from src.train.model import causal_lm, load_base, prepare_model
 

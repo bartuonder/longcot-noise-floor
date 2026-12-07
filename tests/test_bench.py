@@ -1,6 +1,9 @@
 """Benchmark code on the tiny model; the numbers themselves come from pods."""
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -106,3 +109,14 @@ def test_kernel_benchmark_compares_the_same_loss():
     )
     assert [r["head_gradient"] for r in rows] == [True, True, False, False]
     assert rows[0]["loss"] == pytest.approx(rows[1]["loss"], rel=1e-5)
+
+
+def test_pod_modules_do_not_need_analysis_packages():
+    """The training environment on pods has neither scipy nor matplotlib."""
+    modules = "bench.attention, bench.compile, bench.kernel, bench.distributed"
+    block = "import sys; sys.modules['scipy'] = sys.modules['matplotlib'] = None; "
+    command = [sys.executable, "-c", f"{block}import {modules}"]
+    done = subprocess.run(
+        command, cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=300
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
