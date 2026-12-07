@@ -1,6 +1,7 @@
 #!/bin/sh
 # Usage: install_envs.sh LOCK_DIR VENV_ROOT
 # Shared by the image build and by pods that bootstrap from a stock image.
+# ENVIRONMENTS selects which of "train vllm quant" to build (default: all).
 set -eu
 
 locks=$1
@@ -21,19 +22,32 @@ retry() {
     done
 }
 
+environments="${ENVIRONMENTS:-train vllm quant}"
+
+wanted() {
+    case " $environments " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
 for pair in train:gpu vllm:vllm quant:quant; do
+    wanted "${pair%:*}" || continue
     env="$root/${pair%:*}"
     uv venv --allow-existing --python 3.12 "$env"
     retry uv pip sync --python "$env/bin/python" "$locks/requirements-${pair#*:}.lock"
 done
 
-mkdir -p "$wheels"
-if ! echo "$flash_sha256  $wheels/$flash_wheel" | sha256sum -c --status 2>/dev/null; then
-    retry curl -fsSL -C - -o "$wheels/$flash_wheel" "$flash_url/$(echo "$flash_wheel" | sed 's/+/%2B/')"
-    echo "$flash_sha256  $wheels/$flash_wheel" | sha256sum -c
+if wanted train; then
+    mkdir -p "$wheels"
+    if ! echo "$flash_sha256  $wheels/$flash_wheel" | sha256sum -c --status 2>/dev/null; then
+        retry curl -fsSL -C - -o "$wheels/$flash_wheel" \
+            "$flash_url/$(echo "$flash_wheel" | sed 's/+/%2B/')"
+        echo "$flash_sha256  $wheels/$flash_wheel" | sha256sum -c
+    fi
+    uv pip install --python "$root/train/bin/python" --no-deps "$wheels/$flash_wheel"
+    "$root/train/bin/python" -c "import flash_attn, liger_kernel, math_verify, peft, torch"
 fi
-uv pip install --python "$root/train/bin/python" --no-deps "$wheels/$flash_wheel"
-
-"$root/train/bin/python" -c "import flash_attn, liger_kernel, math_verify, peft, torch"
-"$root/vllm/bin/python" -c "import math_verify; from vllm import LLM, SamplingParams"
-"$root/quant/bin/python" -c "from llmcompressor import oneshot"
+if wanted vllm; then
+    "$root/vllm/bin/python" -c "import math_verify; from vllm import LLM, SamplingParams"
+fi
+if wanted quant; then
+    "$root/quant/bin/python" -c "from llmcompressor import oneshot"
+fi
