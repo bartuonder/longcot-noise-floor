@@ -1,9 +1,8 @@
 # Preregistration
 
-Status: **approved on 2026-12-07**, tagged `prereg-v1`; amended once the same
-day (`prereg-v1.1`, section 10). Training refuses to start unless `prereg-v1` is
-an ancestor of `HEAD`. A further dated addendum may add the base-model sanity
-band after the base evaluation and before any training. Nothing here changes after a trained model's
+Status: **approved on 2026-12-07**, tagged `prereg-v1`; amended twice the same
+day (`prereg-v1.1` and `prereg-v1.2`, section 10). Training refuses to start unless
+`prereg-v1` is an ancestor of `HEAD`. Nothing here changes after a trained model's
 benchmark result has been seen; later choices go to `deviations.md` as post-hoc.
 
 ## 1. Scope
@@ -170,3 +169,10 @@ required finish reason `stop`. The field turned out to be empty in 209,896 of th
 preregistered subsets. The rule now accepts a missing finish reason (`length` is
 still rejected) and asks for exactly one closing `</think>` instead. Section 2 also
 states that repeated problems are merged (190,300 distinct ids in 225,129 rows).
+
+**v1.2, 2026-12-07, after the base evaluation.** Sanity band: base 0.5B MATH-500
+avg@4 between 28 and 36 points. The band was chosen after seeing the result (30.8
+with base seed 0, 32.35 with base seed 1), around the published 31.9 and 34.4 (see
+`verification.md`). A base 0.5B evaluation outside the band stops the work until
+the evaluation setup is explained. No trained model had been evaluated at this
+point; the only training was 40-step throughput runs.
