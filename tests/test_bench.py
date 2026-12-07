@@ -5,7 +5,7 @@ import json
 import pytest
 import torch
 
-from bench import attention, common
+from bench import attention, common, kernel
 from bench import compile as compile_bench
 from src.train.loop import _batch_loss
 from src.train.model import prepare_model
@@ -90,3 +90,19 @@ def test_profile_writes_a_trace_and_ranks_operators(tmp_path):
     assert json.loads((tmp_path / "trace.json").read_text())["traceEvents"]
     shares = [r["share"] for r in rows]
     assert shares == sorted(shares, reverse=True)
+
+
+def test_kernel_benchmark_compares_the_same_loss():
+    functions = {"naive": kernel.naive, "chunked_pytorch": kernel.chunked}
+    rows = kernel.run(
+        functions,
+        CPU,
+        lengths=(8,),
+        hidden_size=16,
+        vocab=50,
+        dtype=torch.float32,
+        warmup=1,
+        repeats=2,
+    )
+    assert [r["head_gradient"] for r in rows] == [True, True, False, False]
+    assert rows[0]["loss"] == pytest.approx(rows[1]["loss"], rel=1e-5)
