@@ -38,7 +38,10 @@ def variant_row(folder: Path, log_text: str, price_per_hour: float) -> dict[str,
         "weight_gib": float(weights[1]) if weights else "",
         "kv_pool_tokens": pool["pool_tokens"],
         f"sequences_of_{SEQUENCE_TOKENS}_tokens": pool["pool_tokens"] // SEQUENCE_TOKENS,
-        "usd_per_1000_correct": round(price_per_hour * seconds / 3600 / correct * 1000, 5),
+        # Left empty when nothing was solved.
+        "usd_per_1000_correct": round(price_per_hour * seconds / 3600 / correct * 1000, 5)
+        if correct
+        else "",
         "gpu": ";".join(hardware["gpus"]),
         "pod_id": hardware["pod_id"] or "",
     }

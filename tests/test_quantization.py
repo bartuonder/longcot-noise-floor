@@ -54,6 +54,13 @@ def test_variant_evaluation_writes_what_the_analysis_reads(tmp_path):
     assert row["weight_gib"] == 0.5 and row["sequences_of_16384_tokens"] == 100
     assert row["usd_per_1000_correct"] == 0.5
 
+    header = (folder / "summary.csv").read_text().splitlines()[0].split(",")
+    values = {name: "0" for name in header}
+    (folder / "summary.csv").write_text(
+        ",".join(header) + "\n" + ",".join(values[name] for name in header) + "\n"
+    )
+    assert quant_report.variant_row(folder, log, price_per_hour=2.0)["usd_per_1000_correct"] == ""
+
 
 def test_nll_is_binned_by_position_in_the_response():
     example = Example([10, 11, 12, 13, 14, 15], prompt_length=2)
