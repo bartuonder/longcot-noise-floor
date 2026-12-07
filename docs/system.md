@@ -36,6 +36,12 @@ reference in `src/train/loss.py`. The benchmark compares full logits, that refer
 kernel and Liger's `LigerFusedLinearCrossEntropyLoss`, with a trainable and a frozen head.
 Memory is what is allocated above the inputs.
 
+Liger 0.6.2 sizes its chunks as rows / ceil(vocabulary / hidden), rounded up to a power
+of two, so with this model it processes on the order of a hundred chunks at every length
+and trades time for memory. It also accumulates the head gradient in the weight's dtype
+by default, where the reference and our kernel use fp32. Both are Liger's defaults and are
+measured as they are.
+
 Tests compare loss and gradients with the reference: 1e-5 relative in fp32 and 1e-2 in bf16.
 Without a GPU they run in Triton's interpreter (Linux only).
 
