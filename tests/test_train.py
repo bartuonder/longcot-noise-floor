@@ -85,12 +85,12 @@ def count_rows(path):
     return len(path.read_text().splitlines()) - 1 if path.exists() else 0
 
 
-@pytest.mark.parametrize("method", ["full", "lora"])
-def test_killed_run_resumes_to_identical_losses(workspace, tmp_path, method):
+def kill_and_resume(workspace, tmp_path, method, **overrides):
+    """Train once without interruption and once killed after a few steps."""
     straight, killed = tmp_path / "straight", tmp_path / "killed"
-    subprocess.run(command(workspace, method, straight), cwd=REPO, check=True)
+    subprocess.run(command(workspace, method, straight, **overrides), cwd=REPO, check=True)
 
-    resume = command(workspace, method, killed)
+    resume = command(workspace, method, killed, **overrides)
     process = subprocess.Popen(resume, cwd=REPO)
     deadline = time.monotonic() + 120
     while count_rows(killed / "metrics.csv") < 5:
@@ -100,14 +100,34 @@ def test_killed_run_resumes_to_identical_losses(workspace, tmp_path, method):
     process.wait()
     assert count_rows(killed / "metrics.csv") < TOTAL_STEPS, "run ended before the kill"
     subprocess.run(resume, cwd=REPO, check=True)
+    for name in ("metrics.csv", "validation.csv"):
+        assert column(killed / name, "step") == column(straight / name, "step")
+    return straight, killed
 
+
+@pytest.mark.parametrize("method", ["full", "lora"])
+def test_killed_run_resumes_to_identical_losses(workspace, tmp_path, method):
+    straight, killed = kill_and_resume(workspace, tmp_path, method)
     for name in ("metrics.csv", "validation.csv"):
         assert column(killed / name, "loss") == column(straight / name, "loss")
-        assert column(killed / name, "step") == column(straight / name, "step")
     losses = [float(x) for x in column(straight / "metrics.csv", "loss")]
     assert len(losses) == TOTAL_STEPS and sum(losses[-8:]) < sum(losses[:8])
     meta = json.loads((straight / "meta.json").read_text())
     assert meta["preregistered"] in (True, False) and meta["finished_at"]
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+@pytest.mark.parametrize("method", ["full", "lora"])
+def test_killed_gpu_run_resumes_to_close_losses(workspace, tmp_path, method):
+    """GPU kernels are not deterministic: 1% tolerance instead of bit equality."""
+    straight, killed = kill_and_resume(workspace, tmp_path, method, attention="flash_attention_2")
+    for name in ("metrics.csv", "validation.csv"):
+        expected = [float(x) for x in column(straight / name, "loss")]
+        actual = [float(x) for x in column(killed / name, "loss")]
+        worst = max(abs(a - e) / abs(e) for a, e in zip(actual, expected, strict=True))
+        print(f"{method} {name}: largest relative difference {worst:.2e}")
+        assert worst < 0.01
 
 
 def test_early_stop_keeps_the_full_schedule(workspace, tmp_path):
