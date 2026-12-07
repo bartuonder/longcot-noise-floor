@@ -23,7 +23,8 @@
   add at most 5%, so 16,384 is kept.
 - **Analysis choices fixed before any trained model was evaluated:** the interval of
   `sigma_run / sigma_samp` is a chi-square interval with df = runs - 1, treating
-  `sigma_samp` as known; sampling noise of a group is the mean over its runs.
+  `sigma_samp` as known, unless the measured noise is used (`prereg.md`, v1.3);
+  the analytic noise of a group is the mean over its runs.
 - **Resume on GPU.** A run killed and resumed on an A40 is compared with an
   uninterrupted one at 1% relative tolerance, since GPU kernels need not be
   deterministic; on the tiny test model the losses were identical (2026-12-07).
