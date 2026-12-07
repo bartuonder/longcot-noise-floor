@@ -63,6 +63,7 @@ def start_meta(
     seeds: Mapping[str, int],
     data_hashes: Mapping[str, str],
     price_per_hour: float | None = None,
+    extra: Mapping[str, Any] | None = None,
 ) -> None:
     record = {
         "git": git_state(repo),
@@ -76,6 +77,7 @@ def start_meta(
         "argv": sys.argv,
         "started_at": now(),
         "finished_at": None,
+        **(extra or {}),
     }
     atomic_write_text(path, json.dumps(record, indent=2) + "\n")
 
