@@ -136,7 +136,8 @@ def send_code(
     job = shlex.quote(job_path.resolve().relative_to(repo.resolve()).as_posix())
     selected = shlex.quote(" ".join(environments))
     remote = (
-        "rm -rf /root/repo && git clone -q /root/code.bundle /root/repo && cd /root/repo && "
+        "rm -rf /root/repo && git -c advice.detachedHead=false clone -q /root/code.bundle "
+        "/root/repo && cd /root/repo && "
         f"{{ ENVIRONMENTS={selected} nohup sh scripts/pod/bootstrap.sh {job} {VOLUME_MOUNT} "
         "> /root/bootstrap.log 2>&1 < /dev/null & }"
     )
