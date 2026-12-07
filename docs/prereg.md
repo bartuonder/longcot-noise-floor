@@ -1,9 +1,9 @@
 # Preregistration
 
-Status: **approved on 2026-12-07**, tagged `prereg-v1`.
-Training refuses to start unless that tag is an ancestor of `HEAD`. A dated
-addendum (`prereg-v1.1`) may add the base-model sanity band after the base
-evaluation and before any training. Nothing here changes after a trained model's
+Status: **approved on 2026-12-07**, tagged `prereg-v1`; amended once the same
+day (`prereg-v1.1`, section 10). Training refuses to start unless `prereg-v1` is
+an ancestor of `HEAD`. A further dated addendum may add the base-model sanity
+band after the base evaluation and before any training. Nothing here changes after a trained model's
 benchmark result has been seen; later choices go to `deviations.md` as post-hoc.
 
 ## 1. Scope
@@ -17,8 +17,10 @@ No new method is proposed.
 
 - Core model: `Qwen/Qwen2.5-0.5B-Instruct`; scale check: `Qwen/Qwen2.5-1.5B-Instruct`.
 - Data: `open-r1/OpenR1-Math-220k`, config `all`. Revisions are in `verification.md`.
-- Eligible trace: `correctness_math_verify` true, finish reason `stop`, reasoning
-  complete. One eligible trace per problem, drawn with a fixed seed.
+- Eligible trace: `correctness_math_verify` true, reasoning complete, finish
+  reason `stop` or missing, and exactly one closing `</think>`.
+- One eligible trace per problem, drawn with a fixed seed. Rows with the same
+  normalized problem text are one problem.
 - Length filter: drop examples whose prompt plus response exceeds 16,384 tokens.
 - Contamination filter, applied before sampling, against all three benchmarks on
   normalized text: drop on exact match, word 5-gram Jaccard similarity >= 0.5, or
@@ -159,3 +161,12 @@ interval of Delta lies below 0. "Smaller" if |Delta 1.5B| is below |Delta| of
 ## 9. Priority if time or budget runs short
 
 RQ1, RQ2, RQ4, then RQ3, then RQ5 and multi-GPU, then RQ6.
+
+## 10. Addenda
+
+**v1.1, 2026-12-07, before any training or evaluation.** The eligible-trace rule
+required finish reason `stop`. The field turned out to be empty in 209,896 of the
+225,129 rows of config `all`, leaving 15,174 usable problems, too few for the
+preregistered subsets. The rule now accepts a missing finish reason (`length` is
+still rejected) and asks for exactly one closing `</think>` instead. Section 2 also
+states that repeated problems are merged (190,300 distinct ids in 225,129 rows).

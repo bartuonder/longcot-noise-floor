@@ -10,9 +10,11 @@
 | 4 | bf16 precision, master weights not stated | fp32 master weights, bf16 autocast | Updates at 5e-5 can round away in bf16 weights. |
 | 5 | Qwen2.5-Math and UltraEval grading | Math-Verify | Maintained symbolic verifier with unit tests. |
 | 6 | Top-k and repetition penalty not stated | Disabled | The model defaults would otherwise apply silently. |
-| 7 | One correct trace per problem | Also requires finish reason `stop` and complete reasoning | Truncated traces would teach non-termination. |
+| 7 | One correct trace per problem | Also requires complete, closed reasoning and no `length` finish | Truncated traces would teach non-termination. |
 | 8 | No contamination filter described | Benchmark matches removed before sampling | Avoid inflated benchmark scores. |
 
 ## From the preregistration
 
-None.
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-07 | `prereg-v1.1`: a missing finish reason is accepted; one closing `</think>` required. | The field is empty in 93% of rows. Made before any training or evaluation. |
