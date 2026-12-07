@@ -1,6 +1,7 @@
 """Training entry point for one run."""
 
 import argparse
+import os
 import random
 import sys
 from collections.abc import Sequence
@@ -28,7 +29,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", dest="overrides")
     parser.add_argument("--out", type=Path, required=True, help="run directory; reused to resume")
-    parser.add_argument("--price-per-hour", type=float)
+    parser.add_argument(
+        "--price-per-hour", type=float, default=os.environ.get("POD_PRICE_PER_HOUR")
+    )
     parser.add_argument("--allow-dirty", action="store_true")
     parser.add_argument(
         "--allow-unregistered", action="store_true", help="for smoke tests; recorded in meta.json"

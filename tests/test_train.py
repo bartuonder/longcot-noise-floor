@@ -12,8 +12,10 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 import yaml
-from transformers import get_cosine_schedule_with_warmup
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, get_cosine_schedule_with_warmup
 
+from src.train.export import export
 from src.train.loop import learning_rate
 from tests.tiny import tiny_examples, tiny_model
 
@@ -127,3 +129,23 @@ def test_schedule_matches_transformers():
         assert ours == pytest.approx(optimizer.param_groups[0]["lr"], abs=1e-12)
         optimizer.step()
         scheduler.step()
+
+
+@pytest.mark.parametrize("method", ["full", "lora"])
+def test_export_serves_the_trained_model(workspace, tmp_path, method):
+    run = tmp_path / "run"
+    subprocess.run(command(workspace, method, run, stop_after_steps=10), cwd=REPO, check=True)
+    export(run, tmp_path / "model", with_tokenizer=False)
+    base = AutoModelForCausalLM.from_pretrained(workspace / "model", torch_dtype=torch.float32)
+    ids = torch.as_tensor(tiny_examples(1, seed=3)[0].input_ids, dtype=torch.long)[None]
+    with torch.no_grad():
+        before = base(ids).logits
+        if method == "lora":
+            trained = PeftModel.from_pretrained(base, run / "final")(ids).logits
+        else:
+            trained = AutoModelForCausalLM.from_pretrained(run / "final")(ids).logits.float()
+        served = AutoModelForCausalLM.from_pretrained(tmp_path / "model", torch_dtype="auto")
+        assert next(served.parameters()).dtype == torch.bfloat16
+        after = served.float()(ids).logits
+    assert torch.allclose(after, trained, atol=0.05)
+    assert not torch.allclose(after, before, atol=0.05)
