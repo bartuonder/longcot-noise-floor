@@ -83,6 +83,7 @@ numpy==2.3.2
     #   datasets
     #   pandas
     #   peft
+    #   scipy
     #   transformers
 packaging==25.0
     # via
@@ -146,6 +147,8 @@ safetensors==0.6.2
     #   accelerate
     #   peft
     #   transformers
+scipy==1.16.2
+    # via -r requirements.txt
 setuptools==80.9.0
     # via torch
 six==1.17.0
