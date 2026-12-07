@@ -5,18 +5,14 @@ Triton is only installable on Linux. Tolerances: fp32 1e-5 relative on the loss
 and 1e-6 absolute on gradients; bf16 1e-2 relative on both.
 """
 
-import os
-
 import pytest
 import torch
 import torch.nn.functional as F
 
-if not torch.cuda.is_available():
-    os.environ["TRITON_INTERPRET"] = "1"
 pytest.importorskip("triton")
 
-from src.kernels.fused_linear_cross_entropy import fused_linear_cross_entropy  # noqa: E402
-from src.train.loss import IGNORE_INDEX, chunked_cross_entropy  # noqa: E402
+from src.kernels.fused_linear_cross_entropy import fused_linear_cross_entropy
+from src.train.loss import IGNORE_INDEX, chunked_cross_entropy
 
 DEVICES = (
     ["cpu"] if not torch.cuda.is_available() else [pytest.param("cuda", marks=pytest.mark.gpu)]
