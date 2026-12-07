@@ -119,4 +119,4 @@ stages:
   - write
   - '{out}'
   stall_minutes: 30.0
-grace_minutes: 30.0
+after_upload: stop

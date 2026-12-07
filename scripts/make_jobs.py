@@ -69,7 +69,7 @@ def base_eval_job(gpu_type: str, hours: float) -> Job:
         gpu_type=gpu_type,
         estimated_hours=hours,
         stages=[*stages, checksum_stage()],
-        grace_minutes=30,
+        after_upload="stop",
     )
 
 
@@ -119,7 +119,6 @@ def throughput_job(gpu_type: str, label: str, hours: float) -> Job:
         needs_data=True,
         environments=["train"],
         stages=stages,
-        grace_minutes=10,
     )
 
 
