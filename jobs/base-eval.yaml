@@ -1,0 +1,122 @@
+run_id: base-eval
+purpose: base model evaluation
+gpu_type: NVIDIA A40
+estimated_hours: 1.0
+stages:
+- name: eval-base-0.5b
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/generations'
+  - --base-seed
+  - '0'
+  - --benchmarks
+  - math500
+  - amc23
+  - aime24
+  progress:
+  - generations/base-0.5b/math500.raw.jsonl
+  - generations/base-0.5b/amc23.raw.jsonl
+  - generations/base-0.5b/aime24.raw.jsonl
+  stall_minutes: 20.0
+- name: eval-base-1.5b
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-1.5B-Instruct
+  - --model-id
+  - base-1.5b
+  - --revision
+  - 989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+  - --out
+  - '{out}/generations'
+  - --base-seed
+  - '0'
+  - --benchmarks
+  - math500
+  - amc23
+  - aime24
+  progress:
+  - generations/base-1.5b/math500.raw.jsonl
+  - generations/base-1.5b/amc23.raw.jsonl
+  - generations/base-1.5b/aime24.raw.jsonl
+  stall_minutes: 20.0
+- name: eval-replicate-1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/replicate-1'
+  - --base-seed
+  - '1'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-1/base-0.5b/math500.raw.jsonl
+  stall_minutes: 20.0
+- name: eval-replicate-2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/replicate-2'
+  - --base-seed
+  - '2'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-2/base-0.5b/math500.raw.jsonl
+  stall_minutes: 20.0
+- name: eval-replicate-3
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --model-id
+  - base-0.5b
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --out
+  - '{out}/replicate-3'
+  - --base-seed
+  - '3'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-3/base-0.5b/math500.raw.jsonl
+  stall_minutes: 20.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
+grace_minutes: 30.0

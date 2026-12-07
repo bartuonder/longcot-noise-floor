@@ -1,0 +1,62 @@
+run_id: lr-pilot
+purpose: LoRA learning rate pilot
+gpu_type: NVIDIA A40
+estimated_hours: 0.6
+environments:
+- train
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+- name: lr-1e-4
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.main
+  - --config
+  - configs/train/lora.yaml
+  - --out
+  - '{out}/lr-1e-4'
+  - --set
+  - train_data={volume}/data/subset1.parquet
+  - validation_data={volume}/data/validation.parquet
+  - seed=1
+  - run_id=lr-pilot-1e-4
+  - optim.learning_rate=0.0001
+  - stop_after_steps=150
+  - checkpoint_minutes=1000
+  - validate_every=150
+  progress:
+  - lr-1e-4/metrics.csv
+- name: lr-2e-4
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.main
+  - --config
+  - configs/train/lora.yaml
+  - --out
+  - '{out}/lr-2e-4'
+  - --set
+  - train_data={volume}/data/subset1.parquet
+  - validation_data={volume}/data/validation.parquet
+  - seed=1
+  - run_id=lr-pilot-2e-4
+  - optim.learning_rate=0.0002
+  - stop_after_steps=150
+  - checkpoint_minutes=1000
+  - validate_every=150
+  progress:
+  - lr-2e-4/metrics.csv
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0

@@ -123,6 +123,37 @@ def throughput_job(gpu_type: str, label: str, hours: float) -> Job:
     )
 
 
+def lr_pilot_job(gpu_type: str, hours: float) -> Job:
+    """The preregistered LoRA learning rate choice, by validation loss at step 150."""
+    short = {"stop_after_steps": 150, "checkpoint_minutes": 1000, "validate_every": 150}
+    stages = [
+        Stage(
+            name="check-data",
+            command=[TRAIN_PYTHON, "-m", "scripts.check_data", "{volume}/data"],
+        ),
+        *(
+            train_stage(
+                f"lr-{rate}",
+                "lora",
+                run_id=f"lr-pilot-{rate}",
+                **{"optim.learning_rate": float(rate)},
+                **short,
+            )
+            for rate in ("1e-4", "2e-4")
+        ),
+        checksum_stage(),
+    ]
+    return Job(
+        run_id="lr-pilot",
+        purpose="LoRA learning rate pilot",
+        gpu_type=gpu_type,
+        estimated_hours=hours,
+        needs_data=True,
+        environments=["train"],
+        stages=stages,
+    )
+
+
 def write_job(job: Job, folder: Path) -> Path:
     path = folder / f"{job.run_id}.yaml"
     data = job.model_dump(mode="json", exclude_defaults=True)
@@ -142,10 +173,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     base = commands.add_parser("base-eval")
     base.add_argument("--gpu-type", required=True)
     base.add_argument("--hours", type=float, required=True)
+    pilot = commands.add_parser("lr-pilot")
+    pilot.add_argument("--gpu-type", required=True)
+    pilot.add_argument("--hours", type=float, required=True)
     args = parser.parse_args(argv)
     args.out.mkdir(exist_ok=True)
     if args.kind == "throughput":
         job = throughput_job(args.gpu_type, args.label, args.hours)
+    elif args.kind == "lr-pilot":
+        job = lr_pilot_job(args.gpu_type, args.hours)
     else:
         job = base_eval_job(args.gpu_type, args.hours)
     print(write_job(job, args.out))
