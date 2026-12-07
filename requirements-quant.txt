@@ -1,0 +1,6 @@
+llmcompressor==0.7.1
+numpy==2.3.2
+pydantic
+pyyaml
+torch==2.8.0
+transformers==4.55.2
