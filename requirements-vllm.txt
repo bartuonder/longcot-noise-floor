@@ -1,6 +1,7 @@
 math-verify==0.9.0
 numpy
 nvidia-ml-py
+pyarrow==21.0.0
 pydantic
 pytest
 pyyaml

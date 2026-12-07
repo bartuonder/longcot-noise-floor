@@ -271,6 +271,8 @@ psutil==7.1.0
     # via vllm
 py-cpuinfo==9.0.0
     # via vllm
+pyarrow==21.0.0
+    # via -r requirements-vllm.txt
 pybase64==1.4.2
     # via vllm
 pycountry==24.6.1

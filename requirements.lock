@@ -107,7 +107,9 @@ psutil==7.1.0
     #   accelerate
     #   peft
 pyarrow==21.0.0
-    # via datasets
+    # via
+    #   -r requirements.txt
+    #   datasets
 pydantic==2.12.2
     # via -r requirements.txt
 pydantic-core==2.41.4
