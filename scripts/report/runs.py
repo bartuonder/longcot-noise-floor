@@ -35,7 +35,9 @@ class Key:
 def find_evaluations(root: Path) -> dict[Key, Path]:
     found: dict[Key, Path] = {}
     for meta in sorted(Path(root).glob("*/*/*/meta.json")):
-        seed = json.loads(meta.read_text(encoding="utf-8"))["seeds"]["eval_base"]
+        seed = json.loads(meta.read_text(encoding="utf-8"))["seeds"].get("eval_base")
+        if seed is None:  # a training run, such as one point of a benchmark sweep
+            continue
         for name in BENCHMARKS:
             path = meta.parent / f"{name}.jsonl"
             if not path.exists():

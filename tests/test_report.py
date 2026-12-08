@@ -149,3 +149,11 @@ def test_quantization_that_hurts_long_answers_is_detected():
     assert result["verdict"] == "supported"
     assert result["long_minus_short"].mean == pytest.approx(-0.2)
     assert decisions.rq5_terciles(reference, reference, lengths)["verdict"] == "not supported"
+
+
+def test_training_metadata_at_evaluation_depth_is_not_an_evaluation(tmp_path):
+    sweep = tmp_path / "bench" / "sweep" / "full-40k"
+    sweep.mkdir(parents=True)
+    (sweep / "meta.json").write_text('{"seeds": {"train": 1}}', encoding="utf-8")
+    assert find_evaluations(tmp_path) == {}
+
