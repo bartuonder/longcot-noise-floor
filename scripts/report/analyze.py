@@ -16,7 +16,7 @@ from eval.metrics import BUDGETS, CATEGORIES, summarize
 from scripts.make_jobs import Run, run_matrix
 from scripts.report import runs as loading
 from scripts.report.runs import Key, Loaded
-from scripts.tables import write_csv
+from scripts.tables import read_csv, write_csv
 
 PRIMARY = "math500"
 CELLS = [(subset, seed) for subset in (1, 2, 3) for seed in (1, 2)]
@@ -110,6 +110,27 @@ def learning_rows(study: Study, training: Sequence[Mapping[str, Any]]) -> list[d
                 **interval("length_shift", stats.paired_difference(trained.lengths, base.lengths)),
             }
         )
+    return rows
+
+
+def tercile_accuracy(reference: Loaded) -> dict[str, float]:
+    """bf16 accuracy of the shortest and longest terciles: how much there is to lose."""
+    order = np.argsort(reference.lengths, kind="stable")
+    third = len(order) // 3
+    accuracy = reference.evaluation.accuracy
+    return {
+        "bf16_short": float(accuracy[order[:third]].mean()),
+        "bf16_long": float(accuracy[order[-third:]].mean()),
+    }
+
+
+def nll_rows(study: Study) -> list[dict[str, Any]]:
+    """Teacher-forced NLL by response position of every serving variant."""
+    rows = []
+    for key in sorted(study.found):
+        path = study.found[key].parent / "nll.csv"
+        if loading.is_variant(key.model_id) and key.benchmark == PRIMARY and path.exists():
+            rows += read_csv(path)
     return rows
 
 
@@ -261,9 +282,12 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
                 {"model_id": model_id, "scheme": scheme, "verdict": result["verdict"]}
                 | interval("delta", result["delta"])
                 | interval("long_minus_short", result["long_minus_short"])
+                | tercile_accuracy(reference)
             )
     if quantization:
         write_csv(out / "quantization_accuracy.csv", quantization)
+    if nll := nll_rows(study):
+        write_csv(out / "quantization_nll.csv", nll)
 
     if base:
         values["base_accuracy"] = float(base.evaluation.accuracy.mean())

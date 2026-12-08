@@ -255,6 +255,40 @@ def learning_table(analysis: Path) -> str:
     return table(header, body, "lrrrr")
 
 
+def quantization_table(analysis: Path) -> str:
+    body = []
+    for r in _optional(analysis / "quantization_accuracy.csv"):
+        cells = [escape(r["model_id"]), escape(r["scheme"])]
+        for name in ("delta", "long_minus_short"):
+            low, high = signed(r[f"{name}_low"]), signed(r[f"{name}_high"])
+            cells.append(f"{signed(r[name])} [{low}, {high}]")
+        cells += [points(r["bf16_short"]), points(r["bf16_long"]), escape(r["verdict"])]
+        body.append(cells)
+    header = [
+        "Model",
+        "Scheme",
+        r"$\Delta$ [95\%]",
+        r"Long $-$ short [95\%]",
+        "bf16 short",
+        "bf16 long",
+        "Verdict",
+    ]
+    return table(header, body, "llrrrrl")
+
+
+def nll_table(analysis: Path) -> str:
+    """Variants as rows, response positions (first token of each bin) as columns."""
+    variants: dict[str, dict[int, str]] = {}
+    for r in _optional(analysis / "quantization_nll.csv"):
+        variants.setdefault(r["model_id"], {})[int(r["position_from"])] = r["mean_nll"]
+    positions = sorted({p for bins in variants.values() for p in bins})
+    body = [
+        [escape(name)] + [f"{float(bins[p]):.3f}" if p in bins else "--" for p in positions]
+        for name, bins in variants.items()
+    ]
+    return table(["Variant", *map(str, positions)], body, "l" + "r" * len(positions))
+
+
 def variance_table(analysis: Path) -> str:
     body = []
     for r in _optional(analysis / "variance.csv"):
@@ -325,6 +359,8 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "runs": runs_table,
         "benchmarks": benchmarks_table,
         "learning": learning_table,
+        "quantization_accuracy": quantization_table,
+        "nll": nll_table,
         "variance": variance_table,
         "reversal": reversal_table,
     }

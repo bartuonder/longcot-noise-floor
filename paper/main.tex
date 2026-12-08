@@ -125,6 +125,17 @@ is not evidence of robustness.}
 \paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}.
 \tableif{system_quantization.tex}{Quantized serving measurements.}
 
+\paragraph{RQ5, quantization and length.} The hypothesis is that quantization costs long
+answers more. It is supported for a variant only if the long-minus-short interval lies
+below zero; an interval that includes zero is below the noise floor of this measurement,
+and a positive one means the shortest tercile lost more points. Terciles are fixed by
+bf16 lengths. Accuracy of the longest tercile is low before quantization, which limits
+how many points it can lose. AWQ is calibrated on training traces, a possible confounder.
+\tableif{table_quantization_accuracy.tex}{Accuracy change in points against bf16, and
+bf16 accuracy of the shortest and longest length terciles.}
+\tableif{table_nll.tex}{Teacher-forced negative log-likelihood on validation traces by
+response position (first token of each bin).}
+
 \paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
 base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
 

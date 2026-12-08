@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -168,3 +169,24 @@ def test_every_run_is_reported_with_how_much_it_learned(report):
         assert row["base"] == ("base-1.5b" if "1.5b" in row["run_id"] else "base-0.5b")
     table = (out / "generated" / "table_learning.tex").read_text(encoding="utf-8")
     assert table.count(r" \\") == len(rows) + 1
+
+
+def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
+    root = tmp_path / "runs"
+    shutil.copytree(study, root)
+    folder = root / "quant-base" / "generations"
+    for model_id, accuracy in (("base-0.5b.bf16", 0.32), ("base-0.5b.fp8", 0.30)):
+        write_evaluation(folder, model_id, accuracy, 0.04, benchmarks=["math500"])
+        (folder / model_id / "nll.csv").write_text(
+            f"model_id,position_from,tokens,mean_nll\n{model_id},0,10,0.5\n{model_id},1024,5,0.4\n"
+        )
+    analyze.analyze(root, tmp_path / "analysis")
+    row = read_csv(tmp_path / "analysis" / "quantization_accuracy.csv")[0]
+    assert (row["model_id"], row["scheme"]) == ("base-0.5b", "fp8")
+    assert 0 <= float(row["bf16_long"]) <= 1 and 0 <= float(row["bf16_short"]) <= 1
+    tex.build(tmp_path / "analysis", REPO / "results", REPO / "docs", tmp_path / "generated")
+    nll = (tmp_path / "generated" / "table_nll.tex").read_text(encoding="utf-8")
+    assert r"Variant & 0 & 1024 \\" in nll
+    assert nll.count("0.500 & 0.400") == 2
+    table = tmp_path / "generated" / "table_quantization_accuracy.tex"
+    assert "fp8" in table.read_text(encoding="utf-8")
