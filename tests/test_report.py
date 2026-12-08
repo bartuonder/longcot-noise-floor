@@ -156,4 +156,3 @@ def test_training_metadata_at_evaluation_depth_is_not_an_evaluation(tmp_path):
     sweep.mkdir(parents=True)
     (sweep / "meta.json").write_text('{"seeds": {"train": 1}}', encoding="utf-8")
     assert find_evaluations(tmp_path) == {}
-
