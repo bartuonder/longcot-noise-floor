@@ -77,6 +77,10 @@ vLLM 0.11.0 does not support FP8 W8A8 on Ampere GPUs, so this job runs on an Ada
 card and not on the A40 used for training; its speeds are not comparable with the other
 tables.
 
+The FP8 KV cache is vLLM's `kv_cache_dtype="fp8"` with no scaling factor of our own; the
+engine warns that accuracy may drop without a proper one, so its result describes this
+setting and not FP8 caches in general.
+
 Every scheme runs with `gpu_memory_utilization` 0.85 and prefill steps of at most 2048
 tokens: with vLLM's defaults the prompt log probabilities of the next paragraph run out of
 memory on a 24 GiB card.
