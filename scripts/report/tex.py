@@ -238,6 +238,23 @@ def benchmarks_table(analysis: Path) -> str:
     return table(["Model", "MATH-500", "AMC23", "AIME24", "Mean"], body, "lrrrr")
 
 
+def learning_table(analysis: Path) -> str:
+    body = []
+    for r in _optional(analysis / "learning.csv"):
+        low, high = float(r["length_shift_low"]), float(r["length_shift_high"])
+        body.append(
+            [
+                escape(r["run_id"]),
+                f"{float(r['final_train_loss']):.3f}",
+                f"{float(r['final_validation_loss']):.3f}",
+                f"{float(r['mean_tokens']):,.0f}",
+                f"{float(r['length_shift']):+,.0f} [{low:+,.0f}, {high:+,.0f}]",
+            ]
+        )
+    header = ["Run", "Train loss", "Val. loss", "Tokens", r"Length shift [95\%]"]
+    return table(header, body, "lrrrr")
+
+
 def variance_table(analysis: Path) -> str:
     body = []
     for r in _optional(analysis / "variance.csv"):
@@ -307,6 +324,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     tables = {
         "runs": runs_table,
         "benchmarks": benchmarks_table,
+        "learning": learning_table,
         "variance": variance_table,
         "reversal": reversal_table,
     }

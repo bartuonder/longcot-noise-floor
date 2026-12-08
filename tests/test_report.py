@@ -156,3 +156,15 @@ def test_training_metadata_at_evaluation_depth_is_not_an_evaluation(tmp_path):
     sweep.mkdir(parents=True)
     (sweep / "meta.json").write_text('{"seeds": {"train": 1}}', encoding="utf-8")
     assert find_evaluations(tmp_path) == {}
+
+
+def test_every_run_is_reported_with_how_much_it_learned(report):
+    out, _ = report
+    rows = read_csv(out / "analysis" / "learning.csv")
+    assert {r["run_id"] for r in rows} == {run.run_id for run in run_matrix()}
+    for row in rows:
+        shift = float(row["mean_tokens"]) - float(row["base_mean_tokens"])
+        assert float(row["length_shift"]) == pytest.approx(shift)
+        assert row["base"] == ("base-1.5b" if "1.5b" in row["run_id"] else "base-0.5b")
+    table = (out / "generated" / "table_learning.tex").read_text(encoding="utf-8")
+    assert table.count(r" \\") == len(rows) + 1

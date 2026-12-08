@@ -85,6 +85,34 @@ def summary_rows(study: Study) -> list[dict[str, Any]]:
     return rows
 
 
+def learning_rows(study: Study, training: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """How much each run learned, reported with RQ3: final losses and length shift.
+
+    The length shift is the change in mean generated tokens on MATH-500 against
+    the base model of the same size, paired over questions.
+    """
+    rows = []
+    for log in training:
+        run = study.matrix[log["run_id"]]
+        trained, base = study.get(run.run_id), study.get(run.base)
+        if not trained or not base:
+            continue
+        stats.check_same_questions(base.evaluation, trained.evaluation)
+        rows.append(
+            {
+                "run_id": run.run_id,
+                "method": run.method,
+                "base": run.base,
+                "final_train_loss": log["final_train_loss"],
+                "final_validation_loss": log["final_validation_loss"],
+                "base_mean_tokens": float(base.lengths.mean()),
+                "mean_tokens": float(trained.lengths.mean()),
+                **interval("length_shift", stats.paired_difference(trained.lengths, base.lengths)),
+            }
+        )
+    return rows
+
+
 def noise_rows(noises: Mapping[str, stats.Noise]) -> list[dict[str, Any]]:
     return [
         {
@@ -135,7 +163,10 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
     out = Path(out)
     write_csv(out / "summary.csv", summary_rows(study))
     training = [loading.training_summary(root / r) for r in study.matrix if (root / r).is_dir()]
-    write_csv(out / "training.csv", [t for t in training if t])
+    training = [t for t in training if t]
+    write_csv(out / "training.csv", training)
+    if learning := learning_rows(study, training):
+        write_csv(out / "learning.csv", learning)
 
     verdicts: list[dict[str, Any]] = []
     values: dict[str, float] = {}
