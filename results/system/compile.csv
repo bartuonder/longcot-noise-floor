@@ -1,0 +1,4 @@
+compile,bucket,status,steps,first_step_seconds,seconds,tokens_per_second,peak_memory_gib,graphs_first_step,graphs_later_steps,gpu,pod_id
+off,,ok,20,1.713,70.84,10286,8.832,0,0,NVIDIA A40,xeo1dwmb49d5na
+on,,ok,20,13.074,71.0,10263,8.771,6,0,NVIDIA A40,xeo1dwmb49d5na
+on_bucketed,4096,ok,20,6.923,75.18,9693,8.787,6,0,NVIDIA A40,xeo1dwmb49d5na

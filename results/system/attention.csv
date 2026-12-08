@@ -1,0 +1,13 @@
+attention,length,status,median_seconds,q1_seconds,q3_seconds,repeats,peak_memory_gib,tokens_per_second,gpu,pod_id
+eager,2048,ok,0.49889,0.49876,0.49906,5,5.153,4105,NVIDIA A40,xeo1dwmb49d5na
+eager,4096,ok,1.51171,1.51127,1.51243,5,7.87,2710,NVIDIA A40,xeo1dwmb49d5na
+eager,8192,ok,5.34621,5.34619,5.34653,5,18.655,1532,NVIDIA A40,xeo1dwmb49d5na
+eager,16384,oom,,,,,,,NVIDIA A40,xeo1dwmb49d5na
+sdpa,2048,ok,0.21837,0.21775,0.21847,5,5.074,9379,NVIDIA A40,xeo1dwmb49d5na
+sdpa,4096,ok,0.40985,0.40892,0.41009,5,5.318,9994,NVIDIA A40,xeo1dwmb49d5na
+sdpa,8192,ok,0.82821,0.828,0.82858,5,5.696,9891,NVIDIA A40,xeo1dwmb49d5na
+sdpa,16384,ok,1.84348,1.84216,1.84367,5,6.452,8888,NVIDIA A40,xeo1dwmb49d5na
+flash_attention_2,2048,ok,0.22292,0.22232,0.22316,5,5.074,9187,NVIDIA A40,xeo1dwmb49d5na
+flash_attention_2,4096,ok,0.41109,0.41059,0.4111,5,5.318,9964,NVIDIA A40,xeo1dwmb49d5na
+flash_attention_2,8192,ok,0.82368,0.82287,0.82383,5,5.696,9946,NVIDIA A40,xeo1dwmb49d5na
+flash_attention_2,16384,ok,1.8252,1.82492,1.82586,5,6.452,8977,NVIDIA A40,xeo1dwmb49d5na

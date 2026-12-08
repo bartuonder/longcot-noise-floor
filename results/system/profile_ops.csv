@@ -1,0 +1,16 @@
+operator,calls,self_ms,share,gpu,pod_id
+aten::mm,3312,1493.6,0.3396,NVIDIA A40,xeo1dwmb49d5na
+aten::mul,5850,733.31,0.1667,NVIDIA A40,xeo1dwmb49d5na
+aten::copy_,10062,621.69,0.1414,NVIDIA A40,xeo1dwmb49d5na
+aten::add_,2514,376.02,0.0855,NVIDIA A40,xeo1dwmb49d5na
+aten::_log_softmax,48,196.47,0.0447,NVIDIA A40,xeo1dwmb49d5na
+flash_attn::_flash_attn_varlen_backward,72,165.88,0.0377,NVIDIA A40,xeo1dwmb49d5na
+flash_attn::_flash_attn_varlen_forward,144,123.81,0.0282,NVIDIA A40,xeo1dwmb49d5na
+aten::add,1878,113.4,0.0258,NVIDIA A40,xeo1dwmb49d5na
+aten::exp_,48,101.99,0.0232,NVIDIA A40,xeo1dwmb49d5na
+aten::silu,288,83.24,0.0189,NVIDIA A40,xeo1dwmb49d5na
+aten::sum,1644,62.51,0.0142,NVIDIA A40,xeo1dwmb49d5na
+aten::silu_backward,144,62.39,0.0142,NVIDIA A40,xeo1dwmb49d5na
+aten::pow,1170,62.15,0.0141,NVIDIA A40,xeo1dwmb49d5na
+aten::addmm,864,61.27,0.0139,NVIDIA A40,xeo1dwmb49d5na
+aten::mean,582,32.67,0.0074,NVIDIA A40,xeo1dwmb49d5na

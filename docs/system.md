@@ -57,6 +57,11 @@ A test checks that two processes give the loss and gradients of one. It runs on 
 gloo and again on the pod's GPUs. With gloo, FSDP's default averaging reduction returned the
 sum, so the CPU path sums and divides explicitly; the GPU path keeps FSDP's defaults.
 
+On the host of the reported run, peer-to-peer transfer between GPUs hung (the two-GPU test
+timed out, as did a bare `all_reduce`), so the job ran with `NCCL_P2P_DISABLE=1` and GPU
+traffic went through host memory. Its communication shares and efficiencies are those of
+this setting and are probably worse than with working peer-to-peer transfer.
+
 ## Inference
 
 HF `generate` with static batches against vLLM with the same number of requests in flight,

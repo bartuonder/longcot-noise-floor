@@ -1,0 +1,9 @@
+backend,concurrency,requests,prompt_tokens,output_tokens,seconds,output_tokens_per_second,gpu,pod_id
+hf,1,16,2194,9894,169.82,58,NVIDIA A40,xeo1dwmb49d5na
+hf,8,16,2194,9894,53.06,186,NVIDIA A40,xeo1dwmb49d5na
+hf,32,64,6939,38368,56.51,679,NVIDIA A40,xeo1dwmb49d5na
+hf,128,256,29658,144559,155.51,930,NVIDIA A40,xeo1dwmb49d5na
+vllm,1,16,2194,9894,34.34,288,NVIDIA A40,xeo1dwmb49d5na
+vllm,8,16,2194,9894,7.21,1373,NVIDIA A40,xeo1dwmb49d5na
+vllm,32,64,6939,38368,12.32,3114,NVIDIA A40,xeo1dwmb49d5na
+vllm,128,256,29658,144559,26.89,5376,NVIDIA A40,xeo1dwmb49d5na
