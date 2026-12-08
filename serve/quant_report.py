@@ -1,7 +1,7 @@
 """Collect the serving measurements of every variant into one table.
 
 Reads `generations/<model_id>/` and the engine log `logs/eval-<model_id>.log`
-of a quantization job. Cost per correct answer counts generation time only.
+of each quantization job. Cost per correct answer counts generation time only.
 """
 
 import argparse
@@ -47,18 +47,26 @@ def variant_row(folder: Path, log_text: str, price_per_hour: float) -> dict[str,
     }
 
 
+def collect(runs: Sequence[Path], price_per_hour: float) -> list[dict[str, Any]]:
+    """One row per variant over all job folders; a variant may appear only once."""
+    rows: dict[str, dict[str, Any]] = {}
+    for run in runs:
+        for folder in sorted((run / "generations").iterdir()):
+            if folder.name in rows:
+                raise ValueError(f"{folder.name} is in two job folders")
+            log = run / "logs" / f"eval-{folder.name}.log"
+            text = log.read_text(encoding="utf-8", errors="replace")
+            rows[folder.name] = variant_row(folder, text, price_per_hour)
+    return list(rows.values())
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run", type=Path, required=True, help="downloaded job folder")
+    parser.add_argument("--run", type=Path, nargs="+", required=True, help="downloaded job folders")
     parser.add_argument("--price-per-hour", type=float, required=True)
     parser.add_argument("--out", type=Path, default=Path("results/system/quantization.csv"))
     args = parser.parse_args(argv)
-    rows = []
-    for folder in sorted((args.run / "generations").iterdir()):
-        log = args.run / "logs" / f"eval-{folder.name}.log"
-        text = log.read_text(encoding="utf-8", errors="replace")
-        rows.append(variant_row(folder, text, args.price_per_hour))
-    write_csv(args.out, rows)
+    write_csv(args.out, collect(args.run, args.price_per_hour))
 
 
 if __name__ == "__main__":

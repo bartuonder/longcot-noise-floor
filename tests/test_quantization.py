@@ -2,6 +2,7 @@
 
 import json
 import math
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,6 +54,20 @@ def test_variant_evaluation_writes_what_the_analysis_reads(tmp_path):
     assert row["samples_per_question"] == 8
     assert row["weight_gib"] == 0.5 and row["sequences_of_16384_tokens"] == 100
     assert row["usd_per_1000_correct"] == 0.5
+
+    (tmp_path / "job" / "logs").mkdir()
+    (tmp_path / "job" / "logs" / "eval-base-0.5b.fp8.log").write_text(log)
+    other = tmp_path / "other"
+    (other / "logs").mkdir(parents=True)
+    shutil.copytree(folder, other / "generations" / "full-d1-t1.awq")
+    (other / "logs" / "eval-full-d1-t1.awq.log").write_text(log)
+    rows = quant_report.collect([tmp_path / "job", other], price_per_hour=2.0)
+    assert [(r["model_id"], r["scheme"]) for r in rows] == [
+        ("base-0.5b", "fp8"),
+        ("full-d1-t1", "awq"),
+    ]
+    with pytest.raises(ValueError, match="two job folders"):
+        quant_report.collect([other, other], price_per_hour=2.0)
 
     header = (folder / "summary.csv").read_text().splitlines()[0].split(",")
     values = {name: "0" for name in header}
