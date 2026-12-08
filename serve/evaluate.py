@@ -29,6 +29,10 @@ SCHEMES: dict[str, dict[str, Any]] = {
     "fp8kv": {"kv_cache_dtype": "fp8"},
     "awq": {},
 }
+# Prompt log probabilities take (tokens in a prefill step) x vocabulary x 4 bytes
+# outside the memory vLLM plans for: 4.6 GiB at its default step of 8192 tokens,
+# which does not fit next to the engine on a 24 GiB card. Used for every scheme.
+ENGINE = {"max_num_batched_tokens": 2048, "gpu_memory_utilization": 0.85}
 NLL_TRACES = 64
 NLL_LENGTH = 8192
 NLL_BIN = 1024
@@ -137,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         seeds={"eval_base": 0},
         data_hashes={"math500": BENCHMARKS["math500"].revision},
     )
-    generator = VLLMGenerator(args.model, revision=args.revision, **SCHEMES[args.scheme])
+    generator = VLLMGenerator(args.model, revision=args.revision, **ENGINE, **SCHEMES[args.scheme])
     evaluate_variant(
         generator,
         tokenizer,

@@ -77,6 +77,10 @@ vLLM 0.11.0 does not support FP8 W8A8 on Ampere GPUs, so this job runs on an Ada
 card and not on the A40 used for training; its speeds are not comparable with the other
 tables.
 
+Every scheme runs with `gpu_memory_utilization` 0.85 and prefill steps of at most 2048
+tokens: with vLLM's defaults the prompt log probabilities of the next paragraph run out of
+memory on a 24 GiB card.
+
 Teacher-forced negative log-likelihood by position in the response is measured on fixed
 validation traces. It has no sampling noise, whereas accuracy differences of the expected
 size may not be separable from it.
