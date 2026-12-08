@@ -12,7 +12,7 @@ These measurements are separate from the study: no study run uses code from `ben
 | `kernel.csv` | `bench/kernel.py` | `jobs/measure-single.yaml` |
 | `inference.csv` | `serve/throughput.py` | `jobs/measure-single.yaml` |
 | `distributed.csv` | `bench/distributed.py` | `jobs/measure-distributed.yaml` |
-| `quantization.csv` | `serve/quant_report.py` | `jobs/measure-quantization.yaml` |
+| `quantization.csv` | `serve/quant_report.py` | `jobs/quant-{base,lora,full}.yaml` |
 | `kv_cache.csv` | `serve/kv_cache.py` | from the engine logs of any evaluation |
 
 ## Attention backends
@@ -71,7 +71,7 @@ value matches the pool that vLLM reports to within 0.02%.
 Base, one merged LoRA model and one full model (subset 1, seed 1), each served as bf16,
 FP8 weights and activations (`FP8_DYNAMIC`), bf16 weights with an FP8 KV cache, and AWQ
 4-bit. MATH-500 with 8 samples per question, paired with the bf16 evaluation on the same
-GPU. AWQ is calibrated on the first 256 traces of subset 1, truncated to 2048 tokens.
+GPU: each model has its own job, so its four schemes run on one pod. AWQ is calibrated on the first 256 traces of subset 1, truncated to 2048 tokens.
 
 vLLM 0.11.0 does not support FP8 W8A8 on Ampere GPUs, so this job runs on an Ada or Hopper
 card and not on the A40 used for training; its speeds are not comparable with the other

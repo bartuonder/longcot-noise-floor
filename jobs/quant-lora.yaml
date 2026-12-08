@@ -1,0 +1,159 @@
+run_id: quant-lora
+purpose: quantized serving accuracy and cost of lora-d1-t1
+gpu_type: NVIDIA GeForce RTX 4090
+gpu_count: 1
+disk_gb: 60
+estimated_hours: 13.4
+environments:
+- train
+- vllm
+- quant
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+  progress: []
+  stall_minutes: 30.0
+- name: fetch
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d1-t1
+  - --out
+  - '{volume}/inputs'
+  progress: []
+  stall_minutes: 30.0
+- name: export-lora
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d1-t1/train'
+  - --out
+  - '{volume}/served/lora-d1-t1'
+  progress: []
+  stall_minutes: 30.0
+- name: quantize-lora-d1-t1-fp8
+  command:
+  - '{venvs}/quant/bin/python'
+  - -m
+  - serve.quantize
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --scheme
+  - fp8
+  - --calibration
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{volume}/quant/lora-d1-t1-fp8'
+  - --record
+  - '{out}/quantization/lora-d1-t1-fp8.json'
+  progress: []
+  stall_minutes: 30.0
+- name: quantize-lora-d1-t1-awq
+  command:
+  - '{venvs}/quant/bin/python'
+  - -m
+  - serve.quantize
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --scheme
+  - awq
+  - --calibration
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{volume}/quant/lora-d1-t1-awq'
+  - --record
+  - '{out}/quantization/lora-d1-t1-awq.json'
+  progress: []
+  stall_minutes: 30.0
+- name: eval-lora-d1-t1.bf16
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --name
+  - lora-d1-t1
+  - --scheme
+  - bf16
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/lora-d1-t1.bf16/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-lora-d1-t1.fp8
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/quant/lora-d1-t1-fp8'
+  - --name
+  - lora-d1-t1
+  - --scheme
+  - fp8
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/lora-d1-t1.fp8/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-lora-d1-t1.fp8kv
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --name
+  - lora-d1-t1
+  - --scheme
+  - fp8kv
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/lora-d1-t1.fp8kv/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-lora-d1-t1.awq
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/quant/lora-d1-t1-awq'
+  - --name
+  - lora-d1-t1
+  - --scheme
+  - awq
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/lora-d1-t1.awq/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  progress: []
+  stall_minutes: 30.0
+persistent_gb: 50
+after_upload: delete

@@ -2,6 +2,7 @@
 
 import argparse
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 
 import yaml
@@ -13,6 +14,8 @@ QUANT_PYTHON = "{venvs}/quant/bin/python"
 DATA = "{volume}/data"
 SYSTEM = "{out}/system"
 GPU_COUNTS = (1, 2, 4)
+# One pod per model, so the four schemes of a model are compared on the same card.
+QUANT_MODELS = {"base": "base-0.5b", "lora": "lora-d1-t1", "full": "full-d1-t1"}
 
 
 def stage(name: str, *command: str, progress: Sequence[str] = (), stall: float = 30) -> Stage:
@@ -99,30 +102,34 @@ def distributed_job(gpu_type: str, hours: float) -> Job:
     )
 
 
-def quant_job(gpu_type: str, hours: float) -> Job:
-    """Base, one merged LoRA and one full model: bf16, FP8, FP8 KV cache and AWQ."""
+def quant_job(gpu_type: str, hours: float, kind: str) -> Job:
+    """One model (base, merged LoRA or full): bf16, FP8, FP8 KV cache and AWQ."""
     inputs = "{volume}/inputs"
-    base, revision = BASE_MODELS["base-0.5b"]
-    models = {
-        "base-0.5b": (base, revision),
-        "lora-d1-t1": ("{volume}/served/lora-d1-t1", None),
-        "full-d1-t1": (f"{inputs}/full-d1-t1/model", None),
-    }
-    runs = ["lora-d1-t1", "full-d1-t1"]
-    stages = [
-        check_data(),
-        stage("fetch", TRAIN_PYTHON, "-m", "serve.fetch", "--runs", *runs, "--out", inputs),
-        stage(
-            "export-lora",
-            TRAIN_PYTHON,
-            "-m",
-            "src.train.export",
-            "--run",
-            f"{inputs}/lora-d1-t1/train",
-            "--out",
-            models["lora-d1-t1"][0],
-        ),
-    ]
+    name = QUANT_MODELS[kind]
+    stages = [check_data()]
+    if kind != "base":
+        stages.append(
+            stage("fetch", TRAIN_PYTHON, "-m", "serve.fetch", "--runs", name, "--out", inputs)
+        )
+    if kind == "base":
+        model, pinned = BASE_MODELS[name]
+    elif kind == "lora":
+        model, pinned = f"{{volume}}/served/{name}", None
+        stages.append(
+            stage(
+                "export-lora",
+                TRAIN_PYTHON,
+                "-m",
+                "src.train.export",
+                "--run",
+                f"{inputs}/{name}/train",
+                "--out",
+                model,
+            )
+        )
+    else:
+        model, pinned = f"{inputs}/{name}/model", None
+    models = {name: (model, pinned)}
     for name, (model, pinned) in models.items():
         extra = ["--revision", pinned] if pinned else []
         for scheme in ("fp8", "awq"):
@@ -172,8 +179,8 @@ def quant_job(gpu_type: str, hours: float) -> Job:
                 )
             )
     return Job(
-        run_id="measure-quantization",
-        purpose="quantized serving accuracy and cost",
+        run_id=f"quant-{kind}",
+        purpose=f"quantized serving accuracy and cost of {name}",
         gpu_type=gpu_type,
         disk_gb=60,
         estimated_hours=hours,
@@ -185,12 +192,13 @@ def quant_job(gpu_type: str, hours: float) -> Job:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=["single", "distributed", "quantization"])
+    quant = {f"quant-{kind}": partial(quant_job, kind=kind) for kind in QUANT_MODELS}
+    make = {"single": bench_job, "distributed": distributed_job, **quant}
+    parser.add_argument("job", choices=list(make))
     parser.add_argument("--gpu-type", required=True)
     parser.add_argument("--hours", type=float, required=True)
     parser.add_argument("--out", type=Path, default=Path("jobs"))
     args = parser.parse_args(argv)
-    make = {"single": bench_job, "distributed": distributed_job, "quantization": quant_job}
     job = make[args.job](args.gpu_type, args.hours)
     path = args.out / f"{job.run_id}.yaml"
     path.write_text(
