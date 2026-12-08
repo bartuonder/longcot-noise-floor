@@ -1,0 +1,44 @@
+# The first pod of this run reached its time limit during the third repeated
+# evaluation. Its files were uploaded from the stopped pod's disk; this fetches
+# them and finishes that evaluation, skipping the samples already generated.
+run_id: full-d1-t1
+purpose: finish the third repeated evaluation
+gpu_type: NVIDIA A40
+disk_gb: 40
+estimated_hours: 2.0
+stages:
+- name: fetch
+  command:
+  - '{venvs}/train/bin/python'
+  - -c
+  - >-
+    from pathlib import Path;
+    from scripts.storage import download_run, repository;
+    download_run('full-d1-t1', Path('{volume}/runs'), repository())
+  stall_minutes: 30.0
+- name: eval-replicate-3
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - '{out}/model'
+  - --model-id
+  - full-d1-t1
+  - --out
+  - '{out}/replicate-3'
+  - --base-seed
+  - '3'
+  - --benchmarks
+  - math500
+  progress:
+  - replicate-3/full-d1-t1/math500.raw.jsonl
+  stall_minutes: 20.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
