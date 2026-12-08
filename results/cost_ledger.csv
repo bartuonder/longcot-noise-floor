@@ -4,4 +4,21 @@ bsi9ticzquep11,bench-a40: training throughput and memory,NVIDIA A40,0.59,0.9375,
 0sq4j93mm8iasy,base-eval: base model evaluation,NVIDIA A40,0.59,1.25,2026-12-07T15:05:42+00:00,2026-12-07T16:09:59+00:00,0.0,1.0714,0.6321,1.034
 x0hg0r05x2z0ul,watchdog-test,NVIDIA A40,0.59,0.1,2026-12-07T16:19:00+00:00,2026-12-07T16:25:07+00:00,0.0,0.1019,0.0601,1.0941
 21kzrg74nz4177,lr-pilot: LoRA learning rate pilot,NVIDIA A40,0.59,1.375,2026-12-07T16:29:13+00:00,2026-12-07T17:23:26+00:00,0.0,0.9036,0.5331,1.6273
-8xhw9uur56l4r9,lora-d1-t1: training and evaluation,NVIDIA A40,0.59,8.0,2026-12-07T17:45:37+00:00,,0.0,0.0002,0.0001,1.6274
+8xhw9uur56l4r9,lora-d1-t1: training and evaluation,NVIDIA A40,0.59,8.0,2026-12-07T17:45:37+00:00,2026-12-08T00:49:30+00:00,0.0,7.0647,4.1682,5.7954
+xj9tprcm5y2a3x,full-d1-t1: training and evaluation,NVIDIA A40,0.59,9.75,2026-12-07T18:16:33+00:00,2026-12-08T04:03:17+00:00,0.0,9.7789,5.7695,11.565
+g34g8hc411cbxp,full-d1-t2: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-07T18:18:37+00:00,2026-12-08T00:46:48+00:00,0.0,6.4697,3.8171,15.3821
+fmbkife53gieo4,full-d2-t1: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-07T18:20:23+00:00,2026-12-08T00:39:36+00:00,0.0,6.3203,3.729,19.1111
+r0f7c03w381wuh,full-d2-t2: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-07T18:22:01+00:00,2026-12-08T00:36:08+00:00,0.0,6.2353,3.6788,22.7899
+hwkzp265czjyse,full-d3-t2: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-07T18:23:39+00:00,2026-12-08T00:43:12+00:00,0.0,6.3258,3.7322,26.5221
+390m0ujglu4edp,full-d3-t1: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-07T18:25:57+00:00,2026-12-08T00:53:06+00:00,0.0,6.4525,3.807,30.3291
+vwgzjqlntekvur,lora-d1-t2: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-07T18:27:49+00:00,2026-12-08T01:32:28+00:00,0.0,7.0775,4.1757,34.5048
+c6ieiv45jv73u3,lora-d2-t1: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-08T00:41:58+00:00,2026-12-08T07:44:58+00:00,0.0,7.05,4.1595,38.6643
+1ff7n2ee3ec7bn,lora-d2-t2: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-08T00:43:34+00:00,2026-12-08T07:50:50+00:00,0.0,7.1211,4.2015,42.8658
+nz8m3i8q2irtyq,lora-d3-t1: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-08T00:45:01+00:00,2026-12-08T07:47:54+00:00,0.0,7.0481,4.1584,47.0241
+n9g0ea9pye141z,lora-d3-t2: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-08T00:46:49+00:00,2026-12-08T07:55:46+00:00,0.0,7.1492,4.218,51.2422
+frc5xrzvi8qiwh,full-d1-t1-repeat: training and evaluation,NVIDIA A40,0.59,7.125,2026-12-08T00:48:05+00:00,2026-12-08T07:09:06+00:00,0.0,6.3503,3.7467,54.9888
+09ym6bwppch8xb,lora-1.5b-d1-t1: training and evaluation,NVIDIA A40,0.59,17.5,2026-12-08T00:50:08+00:00,,0.0,9.1853,5.4193,60.4081
+lw4z693a9ppkvu,lora-d1-t1-repeat: training and evaluation,NVIDIA A40,0.59,7.75,2026-12-08T01:41:36+00:00,2026-12-08T08:40:12+00:00,0.0,6.9767,4.1162,64.5244
+xeo1dwmb49d5na,"measure-single: attention, compile, loss kernel and inference measurements",NVIDIA A40,0.59,1.5625,2026-12-08T04:04:03+00:00,2026-12-08T04:26:11+00:00,0.0,0.3689,0.2176,64.742
+xj9tprcm5y2a3x,full-d1-t1: disk recovery without a GPU,none (NVIDIA A40 host),0.295,0.75,2026-12-08T08:35:46+00:00,2026-12-08T08:41:43+00:00,0.0,0.0992,0.0293,64.7713
+yy5mht27gof3d2,full-d1-t1: finish the third repeated evaluation,NVIDIA A40,0.59,2.5,2026-12-08T08:48:00+00:00,2026-12-08T10:01:14+00:00,0.0,1.2206,0.7201,65.4914
