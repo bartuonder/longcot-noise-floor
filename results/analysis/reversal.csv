@@ -1,0 +1,11 @@
+comparison,rate
+lora_vs_full_matched,0.3333333333333333
+lora_vs_full_all,0.2777777777777778
+full_vs_base,0.0
+full_subset1_vs_subset2,0.25
+full_subset1_vs_subset3,0.25
+full_subset2_vs_subset3,0.0
+lora_vs_base,0.0
+lora_subset1_vs_subset2,0.25
+lora_subset1_vs_subset3,0.5
+lora_subset2_vs_subset3,0.5

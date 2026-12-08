@@ -1,0 +1,15 @@
+method,estimator,component,variance,variance_low,variance_high
+full,moments,subset,4.270833333333336e-05,0.0,0.00030348012629868366
+full,moments,seed,4.920833333333315e-05,0.0,0.00043929305020242175
+full,moments,residual,0.0,0.0,0.0003568428255431673
+full,reml,subset,0.0,0.0,0.00016248239672405325
+full,reml,seed,5.5451388512622804e-06,0.0,0.0001871043082531495
+full,reml,residual,0.0,0.0,0.00018051393721010565
+full,repeat_pair,nondeterminism,0.0,,
+lora,moments,subset,0.0,0.0,0.00018380940371573286
+lora,moments,seed,0.0,0.0,0.00018201904278522453
+lora,moments,residual,0.0,0.0,0.0003568428255431669
+lora,reml,subset,0.0,0.0,0.00016248240033346918
+lora,reml,seed,0.0,0.0,0.00018945071497649755
+lora,reml,residual,0.0,0.0,0.00018051507085959682
+lora,repeat_pair,nondeterminism,0.0,,

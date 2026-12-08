@@ -1,0 +1,13 @@
+group,category,share
+base,finished_correct,0.308
+base,finished_wrong,0.6445
+base,unfinished_looping,0.0285
+base,unfinished_not_looping,0.019
+full,finished_correct,0.13916666666666666
+full,finished_wrong,0.5574166666666667
+full,unfinished_looping,0.10875
+full,unfinished_not_looping,0.19466666666666668
+lora,finished_correct,0.133
+lora,finished_wrong,0.463
+lora,unfinished_looping,0.22366666666666665
+lora,unfinished_not_looping,0.18033333333333332
