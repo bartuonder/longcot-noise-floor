@@ -24,6 +24,6 @@ xj9tprcm5y2a3x,full-d1-t1: disk recovery without a GPU,none (NVIDIA A40 host),0.
 yy5mht27gof3d2,full-d1-t1: finish the third repeated evaluation,NVIDIA A40,0.59,2.5,2026-12-08T08:48:00+00:00,2026-12-08T10:01:14+00:00,0.0,1.2206,0.7201,68.3735
 xj9tprcm5y2a3x,first-pod-files: copy the remaining files of full-d1-t1 before removal,none (NVIDIA A40 host),0.295,0.5,2026-12-08T10:06:08+00:00,2026-12-08T10:10:08+00:00,0.0,0.0667,0.0197,68.3932
 sg3ae9yxsn4v2h,quant-base: quantized serving accuracy and cost of base-0.5b,NVIDIA GeForce RTX 4090,0.89,3.0,2026-12-08T10:26:45+00:00,2026-12-08T12:34:35+00:00,0.0,2.1306,1.8962,70.2894
-lsnl9dnp8cmuol,quant-lora: quantized serving accuracy and cost of lora-d1-t1,NVIDIA GeForce RTX 4090,0.89,16.75,2026-12-08T12:35:09+00:00,,0.0,2.3229,2.0674,72.3568
-7q1slged6q1bu6,quant-full: quantized serving accuracy and cost of full-d1-t1,NVIDIA GeForce RTX 4090,0.89,15.875,2026-12-08T12:37:05+00:00,,0.0,2.2907,2.0387,74.3955
-80uitsj1tsmltq,measure-distributed: DDP and FSDP scaling,NVIDIA A40,2.36,0.9375,2026-12-08T12:38:02+00:00,2026-12-08T13:09:32+00:00,0.0,0.525,1.239,75.6345
+lsnl9dnp8cmuol,quant-lora: quantized serving accuracy and cost of lora-d1-t1,NVIDIA GeForce RTX 4090,0.89,16.75,2026-12-08T12:35:09+00:00,2026-12-08T22:25:46+00:00,0.0,9.8436,8.7608,79.0502
+7q1slged6q1bu6,quant-full: quantized serving accuracy and cost of full-d1-t1,NVIDIA GeForce RTX 4090,0.89,15.875,2026-12-08T12:37:05+00:00,2026-12-08T19:54:59+00:00,0.0,7.2983,6.4955,85.5457
+80uitsj1tsmltq,measure-distributed: DDP and FSDP scaling,NVIDIA A40,2.36,0.9375,2026-12-08T12:38:02+00:00,2026-12-08T13:09:32+00:00,0.0,0.525,1.239,86.7847
