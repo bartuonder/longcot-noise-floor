@@ -112,7 +112,7 @@ the rate was fixed once, from the 0.5B pilot, and not tuned for the larger model
 
 \paragraph{Prompt.} Training and evaluation use the same prompt. The Qwen2.5 chat template
 adds its default system prompt; the user turn is the problem, two newlines and the
-instruction \PromptInstruction{}. The training target is the stored trace, including its
+instruction \PromptInstruction{} The training target is the stored trace, including its
 think tags, followed by the end-of-turn token, and the loss covers assistant tokens only.
 At evaluation, the answer is the last boxed answer after the closing think tag, or the last
 boxed answer of the text if there are no think tags; an unclosed think block is wrong.
@@ -225,22 +225,22 @@ unchanged. The base bf16 run was repeated on another pod: its
 teacher-forced loss is identical, while its sampled accuracy differs from the first run, which
 shows the size of the difference between pods to expect in the other post-hoc rows.
 
-\paragraph{RQ5, quantization results.} With the scales the point estimates of the base and
-LoRA models are above the uncalibrated FP8 cache and the full model is unchanged, all below
-bf16; Table~\ref{tab:table_quantization_accuracy} gives the intervals, and
-Table~\ref{tab:table_nll} the teacher-forced loss by response position. The long-minus-short
-interval is positive for all three, so RQ5b stays not supported.
-In plain terms, with \IntervalLevel\% intervals in points against bf16: FP8 weights lose nothing we
-can detect, as every interval includes zero (base \QuantBaseWeights{}, LoRA
+\paragraph{RQ5, quantization results.} In plain terms, with \IntervalLevel\% intervals in
+points against bf16 (Table~\ref{tab:table_quantization_accuracy} gives the intervals and
+Table~\ref{tab:table_nll} the teacher-forced loss by response position): FP8 weights lose
+nothing we can detect, as every interval includes zero (base \QuantBaseWeights{}, LoRA
 \QuantLoraWeights{}, full \QuantFullWeights{}). The FP8 key-value cache costs the base model
-\QuantBaseKv{} and the LoRA model \QuantLoraKv{}; with calibrated scales the changes are
-\QuantBaseKvCal{} and \QuantLoraKvCal{} (post-hoc), and for the full model the interval
-includes zero with and without them (\QuantFullKv{} and \QuantFullKvCal{}). 4-bit AWQ costs the
-most: \QuantBaseAwq{} for the base model, \QuantLoraAwq{} for LoRA and \QuantFullAwq{} for the
-full model. Across the \QuantVariants{} model and scheme pairs the long-minus-short interval
-lies below zero in \QuantLongWorse{}, includes zero in \QuantUndetermined{} and lies above
-zero in \QuantShortWorse{}, so the loss is not concentrated in the longest answers; where it
-differs from zero, the shortest tercile lost more points.
+\QuantBaseKv{} and the LoRA model \QuantLoraKv{}; for the full model the interval includes
+zero (\QuantFullKv{}). 4-bit AWQ costs the most: \QuantBaseAwq{} for the base model,
+\QuantLoraAwq{} for LoRA and \QuantFullAwq{} for the full model. Across the \QuantVariants{}
+model and scheme pairs the long-minus-short interval lies below zero in \QuantLongWorse{},
+includes zero in \QuantUndetermined{} and lies above zero in \QuantShortWorse{}, so the loss
+is not concentrated in the longest answers; where it differs from zero, the shortest tercile
+lost more points. The calibrated FP8 cache (\texttt{fp8kvcal}, post-hoc) changes accuracy by
+\QuantBaseKvCal{} for the base model, \QuantLoraKvCal{} for LoRA and \QuantFullKvCal{} for
+the full model: the point estimates of the base and LoRA models are above the uncalibrated
+cache and the full model is unchanged, all below bf16. The long-minus-short interval is
+positive for all three, so RQ5b stays not supported.
 \tableif{table_quantization_accuracy}{Accuracy change of each quantized variant against bf16,
 in points, and bf16 accuracy of the shortest and longest length terciles.}
 \tableif{table_nll}{Teacher-forced negative log-likelihood on validation traces by
