@@ -146,7 +146,10 @@ not directly comparable.
 \tableif{system_attention.tex}{Attention implementations.}
 \tableif{system_compile.tex}{Effect of torch.compile.}
 \tableif{system_kernel.tex}{Fused linear and cross-entropy.}
-\tableif{system_distributed.tex}{Data-parallel and sharded training.}
+\tableif{system_distributed.tex}{Data-parallel and sharded training, with GPU
+peer-to-peer transfer disabled because it hung on that host.}
+\tableif{system_distributed_p2p.tex}{The same measurement with peer-to-peer transfer on
+another GPU type (post-hoc).}
 \tableif{system_inference.tex}{Generation throughput.}
 \tableif{system_kv_cache.tex}{KV cache size and capacity.}
 

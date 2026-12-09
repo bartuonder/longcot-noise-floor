@@ -65,8 +65,13 @@ this setting and are probably worse than with working peer-to-peer transfer.
 A rerun was attempted on 8 and 9 December on three further 4 x A40 machines (no GPU in
 common). A start-up check copied a tensor from one GPU to another and compared the two; on
 all three, the copy from GPU 0 to GPU 1 did not match the source. Each pod was deleted
-before any measurement, so the tables still come from the run described above. The cause was
-not investigated.
+before any measurement. The cause was not investigated.
+
+The measurement was then repeated on 4 x A100-SXM4-80GB linked by NVLink, after the start-up
+check also required peer access between all pairs and NCCL's peer-to-peer transport. No NCCL
+variable was set. One 4 x A100 PCIe machine failed the check (no peer access). The results are
+in `distributed_p2p.csv` with `topology_p2p.txt` and `nccl_env_p2p.json`. They were added
+after the A40 table was seen and use another GPU, so the two do not compare row by row.
 
 ## Inference
 
