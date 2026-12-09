@@ -48,25 +48,25 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 \maketitle
 
 \begin{abstract}
-Fine-tuning small instruction-tuned models on long chain-of-thought traces has been
-reported to lower their math accuracy. We replicate it on Qwen2.5-0.5B-Instruct with several
-data subsets and seeds, for full fine-tuning and LoRA, under decision rules fixed in advance.
+Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported
+to lower their math accuracy. We replicate it on Qwen2.5-0.5B-Instruct for full
+fine-tuning and LoRA, with several data subsets and seeds, under decision rules fixed in advance.
 Verdicts: degradation, \VerdictOne{}; LoRA degrading less, \VerdictThree{}; share of the loss
-due to truncation, \VerdictFour{} (preregistered rule). Against a base accuracy of
-\BaseAccuracy\% on MATH-500, full fine-tuning changes accuracy by \DeltaFull{} points and LoRA
-by \DeltaLora{}. The unfinished responses that appear after training account for a share
-\TruncationShare{} of the loss; this accounts for where the wrong answers fall and does not
-show that a longer budget would restore the accuracy. Run-to-run variation could not be
+due to truncation, \VerdictFour{} (preregistered rule). The base accuracy on MATH-500 is
+\BaseAccuracy\%; full fine-tuning changes it by \DeltaFull{} points and LoRA by \DeltaLora{}.
+Unfinished responses account for a share \TruncationShare{} of the loss. This is an accounting of where the wrong answers fall; it does
+not show that a longer budget would restore the accuracy. Run-to-run variation could not be
 distinguished from evaluation noise (ratio of standard deviations \SigmaRatioFull{}
 [\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for full fine-tuning, \SigmaRatioLora{}
 [\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for LoRA). The RQ2 verdict ``\VerdictTwo{}''
 rests only on the reversal condition: single pairs of runs reversed some comparisons between
 adapters and between data subsets. A correct answer costs \CostRatioLow{} to \CostRatioHigh{}
-times as many tokens as with the base model. Quantization costs accuracy, most with 4-bit AWQ,
-but the data do not show that the loss is concentrated in long answers; the longest third of
-the questions has a bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so
-little can be lost there. System measurements are exploratory; the study proposes no new
-method.
+times the tokens of the base model. In this serving stack (vLLM \VllmVersion{} Triton
+path with our scale patch), quantization costs accuracy in some schemes, most with 4-bit AWQ;
+FP8 weights, and the FP8 key-value cache for the full model, show no detectable loss. The loss
+is not shown to be concentrated in long answers: the longest third of the questions has a
+bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so little can be
+lost there. System measurements are exploratory.
 \end{abstract}
 
 \section{Introduction}
@@ -160,7 +160,10 @@ of \ReportedMathSmall{} for Qwen2.5-0.5B-Instruct and \ReportedMathLarge{} for
 Qwen2.5-1.5B-Instruct. We give them as context and not as a verification: the protocol of the
 report is not ours, and its sampling and prompt may differ. Our base accuracies on MATH-500 are
 \BaseAccuracy\% for the 0.5B model (the mean of \BaseReplicates{} evaluations is
-\BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. Our 1.5B value is \ReportLargeRelation{} the value
+\BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. The post-hoc repeat of the bf16 base run on another
+pod (Table~\ref{tab:system_quantization}) gives \BaseRecheckAccuracy\%; it is a separate
+measurement, on another GPU type and not one of the \BaseReplicates{} evaluations, so its
+agreement with the mean is a coincidence. Our 1.5B value is \ReportLargeRelation{} the value
 of the report, but it was measured with our own protocol (avg@\SamplesMath{}, at most
 \NewTokens{} new tokens), so the agreement does not verify either measurement. The preregistration states a sanity
 band of \SanityLow{} to \SanityHigh{} points for the accuracy of the 0.5B base model. The band
@@ -250,7 +253,9 @@ accuracy when only responses that finish within a token budget are counted. Betw
 \BudgetFullAtSixteen\% for full fine-tuning (\BudgetGainFull{} points) and from
 \BudgetLoraAtEight\% to \BudgetLoraAtSixteen\% for LoRA (\BudgetGainLora{} points), while the
 base model stays at \BudgetBaseAtEight\% and \BudgetBaseAtSixteen\%. The figure ends at the
-generation limit and says nothing about budgets above it.
+generation limit and says nothing about budgets above it. The differences in this
+paragraph are computed from the unrounded rates, so they can differ in the last digit from
+the difference of the rounded rates shown.
 \figureif{outcomes.pdf}{How responses end.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
 
