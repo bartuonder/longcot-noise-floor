@@ -238,17 +238,21 @@ def audit_models(study: Study, paper: Path) -> dict[str, Evaluation]:
         mine = study.get(model, 0, "math500", loops=True)
         models[model] = mine
         check(f"table_runs {model} accuracy", number(row[1]), 100 * mine.accuracy)
-        if "[" in row[2]:
+        if "[" in row[3]:
             reference = study.get("base-1.5b" if "1.5b" in model else "base-0.5b")
             for k, (cell, value) in enumerate(
-                zip(numbers(row[2]), paired(mine.correct, reference.correct), strict=True)
+                zip(
+                    numbers(row[2] + " " + row[3]),
+                    paired(mine.correct, reference.correct),
+                    strict=True,
+                )
             ):
                 check(
                     f"table_runs {model} change #{k}", cell, 100 * value, 0.051 if k == 0 else 0.25
                 )
-        check(f"table_runs {model} tokens", number(row[3]), mine.tokens.mean(), 0.51)
-        check(f"table_runs {model} unfinished", number(row[4]), 100 * mine.unfinished.mean())
-        check(f"table_runs {model} loop", number(row[5]), 100 * mine.loop)
+        check(f"table_runs {model} tokens", number(row[4]), mine.tokens.mean(), 0.51)
+        check(f"table_runs {model} unfinished", number(row[5]), 100 * mine.unfinished.mean())
+        check(f"table_runs {model} loop", number(row[6]), 100 * mine.loop)
     for row in table_rows(paper / "table_benchmarks.tex"):
         scores = [100 * study.get(row[0], 0, b).accuracy for b in BENCHMARKS]
         for cell, value, bench in zip(row[1:4], scores, BENCHMARKS, strict=True):
@@ -511,7 +515,11 @@ def audit_quantization(study: Study, paper: Path, values: dict) -> None:
         resampled = long[draws(third)].mean(axis=1) - short[draws(third, SEED + 1)].mean(axis=1)
         low, high = interval(gap, resampled)
         difference = long.mean() - short.mean()
-        cells = numbers(row[2]) + numbers(row[3]) + [number(row[4]), number(row[5])]
+        cells = (
+            numbers(row[2] + " " + row[3])
+            + numbers(row[4] + " " + row[5])
+            + [number(row[6]), number(row[7])]
+        )
         mine = [100 * v for v in delta] + [100 * v for v in (difference, low, high)]
         mine += [
             100 * reference.correct[order[:third]].mean(),
@@ -580,6 +588,21 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
         number(values["BaseLargeAccuracy"]),
         100 * study.get("base-1.5b").accuracy,
     )
+    equal = abs(100 * study.get("base-1.5b").accuracy - reported["ReportedMathLarge"]) < 0.05
+    check(
+        "ReportLargeRelation (same value as the report)",
+        float(values["ReportLargeRelation"] == "the same as"),
+        float(equal),
+        0,
+    )
+
+    log = (repo / "docs/verification.md").read_text(encoding="utf-8")
+    version, day, month, year = re.search(
+        r"2506\.07712>? \((v\d+), (\d+) ([A-Z][a-z]+) (\d{4})\)", log
+    ).groups()
+    check("LuoVersion", float(values["LuoVersion"] == version), 1, 0)
+    check("LuoDate", float(values["LuoDate"].startswith(f"{day} {month}")), 1, 0)
+    check("LuoDate year", number(values["LuoDate"].split()[-1]), float(year), 0)
 
     # Contamination filter: thresholds from the code, counts from the data summary.
     code = (repo / "src/data/contamination.py").read_text(encoding="utf-8")
@@ -664,6 +687,23 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
         difference = 100 * abs(first - repeat)
         unclipped = difference**2 / 2 - (100 * max(analytic[method], measured)) ** 2
         check(f"NondetDiff{title}", number(values[f"NondetDiff{title}"]), difference)
+        shown = [
+            number(r[1])
+            for r in table_rows(paper / "table_runs.tex")
+            if r[0] in (f"{method}-d1-t1", f"{method}-d1-t1-repeat")
+        ]
+        check(
+            f"NondetRounded{title}",
+            number(values[f"NondetRounded{title}"]),
+            abs(np.diff(shown)[0]),
+            0.0005,
+        )
+        check(
+            f"NondetRounded{title} within a rounding of the difference",
+            number(values[f"NondetRounded{title}"]),
+            difference,
+            0.1005,
+        )
         check(f"NondetRaw{title}", number(values[f"NondetRaw{title}"]), unclipped, 0.02)
         row = next(
             r

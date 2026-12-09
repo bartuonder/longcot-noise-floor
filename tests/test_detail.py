@@ -217,3 +217,42 @@ def test_the_amendments_listed_in_the_appendix_match_the_git_tags():
         ), tag
         stamp = git("log", "-1", "--format=%ad", "--date=format:%Y-%m-%d %H:%M", tag + "^{commit}")
         assert stamp in text, (tag, stamp)
+
+
+def test_markdown_tables_take_columns_spacing_and_notes(tmp_path):
+    from scripts.report import tex
+
+    source = tmp_path / "deviations.md"
+    source.write_text(
+        "## Heading\n\n<!-- tex: columns=l X p{2cm}; spaced -->\n"
+        "| A | B | C |\n| --- | --- | --- |\n| 1 | long | Yes |\n| 2 | longer | No |\n\n"
+        "> Note on `x`: text.\n\n| D | E |\n| --- | --- |\n| 3 | 4 |\n",
+        encoding="utf-8",
+    )
+    made = tex.markdown_tables(source)
+    first, second = made.split(r"\begin{tabularx}")[1:3]
+    assert r"{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2cm}}" in first
+    assert r"\addlinespace" in first and first.count(r"\addlinespace") == 1
+    assert r"\footnotesize\noindent Note on \texttt{x}: text." in made
+    assert r"\addlinespace" not in second  # the options belong to the first table only
+
+
+def test_rounded_repeat_difference_and_the_report_comparison(tmp_path):
+    rows = [
+        {"model_id": m, "benchmark": "math500", "eval_seed": "0", "accuracy": a}
+        for m, a in (
+            ("lora-d1-t1", "0.1385"),
+            ("lora-d1-t1-repeat", "0.1445"),
+            ("base-1.5b", "0.552"),
+        )
+    ]
+    write(tmp_path / "summary.csv", rows)
+    # Table 2 prints 13.9 and 14.4, so the difference there is 0.5; unrounded it is 0.6.
+    assert detail.displayed_difference(tmp_path, "lora") == "0.5"
+    assert detail.reference(tmp_path)["ReportLargeRelation"] == "the same as"
+
+
+def test_the_arxiv_version_comes_from_the_verification_log():
+    made = detail.luo_version(REPO)
+    assert made["LuoVersion"].startswith("v") and made["LuoDate"].split()[-1].isdigit()
+    assert detail.luo_version(REPO / "no-such-folder") == {}

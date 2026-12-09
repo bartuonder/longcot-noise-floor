@@ -8,6 +8,7 @@ the cost ledger. A missing input leaves its macros open (MISSING), as in `tex.ma
 import json
 import re
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -56,6 +57,11 @@ NAMES = (
     "SigmaRunFull",
     "SigmaRunLora",
     "NondetDiffFull",
+    "NondetRoundedFull",
+    "NondetRoundedLora",
+    "ReportLargeRelation",
+    "LuoVersion",
+    "LuoDate",
     "NondetDiffLora",
     "NondetRawFull",
     "NondetRawLora",
@@ -105,6 +111,8 @@ def reference(analysis: Path) -> dict[str, str]:
     large = [r for r in rows if r["model_id"] == "base-1.5b" and r["eval_seed"] == "0"]
     if large:
         made["BaseLargeAccuracy"] = tex.points(large[0]["accuracy"])
+        agrees = made["BaseLargeAccuracy"] == made["ReportedMathLarge"]
+        made["ReportLargeRelation"] = "the same as" if agrees else "different from"
     return made
 
 
@@ -204,11 +212,23 @@ def nondeterminism(analysis: Path) -> dict[str, tuple[float, float]]:
     return made
 
 
+def displayed_difference(analysis: Path, method: str) -> str:
+    """Difference of a run and its repeat between the accuracies as Table 2 prints them."""
+    accuracy = {
+        r["model_id"]: tex.points(r["accuracy"])
+        for r in tex._optional(analysis / "summary.csv")
+        if r["benchmark"] == "math500" and r["eval_seed"] == "0"
+    }
+    first, repeat = accuracy[f"{method}-d1-t1"], accuracy[f"{method}-d1-t1-repeat"]
+    return str(abs(Decimal(first) - Decimal(repeat)))
+
+
 def repeats(analysis: Path) -> dict[str, str]:
     made = {}
     for method, (difference, raw) in nondeterminism(analysis).items():
         made[f"NondetDiff{method.title()}"] = one_decimal(difference)
         made[f"NondetRaw{method.title()}"] = f"{raw:+.2f}"
+        made[f"NondetRounded{method.title()}"] = displayed_difference(analysis, method)
     return made
 
 
@@ -298,6 +318,37 @@ def versions(root: Path) -> dict[str, str]:
     return made
 
 
+def luo_version(root: Path) -> dict[str, str]:
+    """The arXiv version of the replicated study that was read, from the verification log."""
+    path = Path(root) / "docs" / "verification.md"
+    if not path.exists():
+        return {}
+    found = re.search(
+        r"arxiv\.org/abs/2506\.07712>? \((v\d+), (\d+ [A-Z][a-z]{2} \d{4})\)",
+        path.read_text(encoding="utf-8"),
+    )
+    if not found:
+        return {}
+    day = datetime.strptime(found[2], "%d %b %Y")
+    return {"LuoVersion": found[1], "LuoDate": f"{day.day} {MONTHS[day.month - 1]} {day.year}"}
+
+
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+
+
 def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
     values = dict.fromkeys(NAMES, tex.MISSING)
     for part in (
@@ -309,6 +360,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         repeats(analysis),
         quantization(analysis, results),
         versions(root),
+        luo_version(root),
     ):
         values |= part
     return values
@@ -401,5 +453,11 @@ def variance_note(analysis: Path) -> str:
             + ", so the zero is a clipped estimate: the repeats differ by less than evaluation "
             "noise alone would produce, and one pair per type cannot separate nondeterminism "
             "from it."
+        )
+        text += (
+            r" The accuracies of Table~\ref{tab:table_runs} are rounded to one decimal, so "
+            r"a run and its repeat differ there by \NondetRoundedFull{} (full) and "
+            r"\NondetRoundedLora{} (LoRA) points, while the unrounded differences used here "
+            r"are \NondetDiffFull{} and \NondetDiffLora{}."
         )
     return text + "\n"

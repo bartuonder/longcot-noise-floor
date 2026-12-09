@@ -216,17 +216,18 @@ def runs_table(analysis: Path) -> str:
     ]
     body = []
     for r in rows:
-        delta = MISSING
+        delta, interval = MISSING, MISSING
         if r.get("delta"):
             low, high = signed(r["delta_low"]), signed(r["delta_high"])
-            delta = f"{signed(r['delta'])} [{low}, {high}]"
+            delta, interval = signed(r["delta"]), f"[{low}, {high}]"
         elif r["method"] == "none":
-            delta = "--"
+            delta, interval = "--", ""
         body.append(
             [
                 escape(r["model_id"]),
                 points(r["accuracy"]),
                 delta,
+                interval,
                 f"{float(r['mean_tokens']):,.0f}",
                 points(r["unfinished_rate"]),
                 points(r["loop_rate"]),
@@ -235,13 +236,15 @@ def runs_table(analysis: Path) -> str:
     header = [
         "Model",
         head("Acc.", r"(\%)"),
-        head("Change (pts)", r"{[95\% CI]}"),
+        head("Change", "(pts)"),
+        head("95\\% CI", align="l"),
         "Tokens",
         head("Unfin.", r"(\%)"),
         head("Loop", r"(\%)"),
     ]
     # More space before the two rate columns, so that their titles do not run together.
-    return table(header, body, r"lrrr@{\hspace{1.2em}}r@{\hspace{1.2em}}r")
+    spaced = r"@{\hspace{1.2em}}"
+    return table(header, body, rf"lrr@{{\hspace{{0.8em}}}}l{spaced}r{spaced}r{spaced}r")
 
 
 def benchmarks_table(analysis: Path) -> str:
@@ -298,18 +301,20 @@ def quantization_table(analysis: Path) -> str:
         cells = [escape(r["model_id"]), escape(posthoc(r["scheme"]))]
         for name in ("delta", "long_minus_short"):
             low, high = signed(r[f"{name}_low"]), signed(r[f"{name}_high"])
-            cells.append(f"{signed(r[name])} [{low}, {high}]")
+            cells += [signed(r[name]), f"[{low}, {high}]"]
         cells += [points(r["bf16_short"]), points(r["bf16_long"])]
         body.append(cells)
     header = [
         "Model",
         "Scheme",
-        head("Change (pts)", r"{[95\% CI]}"),
-        head("Long $-$ short", r"(pts) {[95\% CI]}"),
+        head("Change", "(pts)"),
+        head("95\\% CI", align="l"),
+        head("Long $-$ short", "(pts)"),
+        head("95\\% CI", align="l"),
         head("Short", r"bf16 (\%)"),
         head("Long", r"bf16 (\%)"),
     ]
-    return table(header, body, "llrrrr")
+    return table(header, body, r"llr@{\hspace{0.8em}}lr@{\hspace{0.8em}}lrr")
 
 
 def nll_table(analysis: Path) -> str:
@@ -380,17 +385,38 @@ def marked(row: dict[str, str]) -> dict[str, str]:
 SHORT_CELL = 17
 
 
-def wrapped_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
-    """A table as wide as the text: short columns keep their width, the others wrap."""
-    raw = [header, *rows]
-    narrow = [max(len(r[i]) for r in raw) <= SHORT_CELL for i in range(len(header))]
-    if all(narrow):
-        narrow[-1] = False
-    wrap = r">{\raggedright\arraybackslash}X"
-    align = "".join("l" if short else wrap for short in narrow)
+WRAP = r">{\raggedright\arraybackslash}"
+
+
+def column_spec(spec: str) -> str:
+    """Columns given in a Markdown comment: `l` as is, `X` and `p{width}` ragged and wrapped."""
+    return "".join(c if c == "l" else WRAP + c for c in re.findall(r"[lX]|p\{[^}]*\}", spec))
+
+
+def wrapped_table(
+    header: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    columns: str | None = None,
+    spaced: bool = False,
+) -> str:
+    """A table as wide as the text: short columns keep their width, the others wrap.
+
+    `columns` fixes the columns (see `column_spec`) and `spaced` adds a little space
+    between the rows.
+    """
+    if columns:
+        align = column_spec(columns)
+    else:
+        raw = [header, *rows]
+        narrow = [max(len(r[i]) for r in raw) <= SHORT_CELL for i in range(len(header))]
+        if all(narrow):
+            narrow[-1] = False
+        align = "".join("l" if short else WRAP + "X" for short in narrow)
     lines = [rf"\noindent\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
-    lines += [" & ".join(row) + r" \\" for row in rows]
+    gap = [r"\addlinespace[0.5em]"] if spaced else []
+    for k, row in enumerate(rows):
+        lines += [" & ".join(row) + r" \\"] + (gap if k < len(rows) - 1 else [])
     lines += [r"\bottomrule", r"\end{tabularx}", ""]
     return "\n".join(lines)
 
@@ -447,7 +473,10 @@ def rules_table(prereg: Path) -> str:
     )
     lines = [rf"\footnotesize\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [r"RQ & Statistic & Decision rule (preregistration) & Verdict \\", r"\midrule"]
-    lines += [" & ".join(row) + r" \\" for row in rows]
+    for k, row in enumerate(rows):
+        lines += [" & ".join(row) + r" \\"] + (
+            [r"\addlinespace[0.6em]"] if k < len(rows) - 1 else []
+        )
     lines += [r"\bottomrule", r"\end{tabularx}", ""]
     return "\n".join(lines)
 
@@ -532,16 +561,19 @@ def markdown_tables(path: Path) -> str:
     """The headings and tables of a Markdown file, for the appendix."""
     blocks: list[str] = []
     rows: list[list[str]] = []
+    options: dict[str, str] = {}
 
     def flush() -> None:
         if len(rows) > 2:
             header, body = rows[0], rows[2:]
-            blocks.append(
-                r"{\small"
-                + "\n"
-                + wrapped_table([inline(c) for c in header], [[inline(c) for c in r] for r in body])
-                + "}\n"
+            table = wrapped_table(
+                [inline(c) for c in header],
+                [[inline(c) for c in r] for r in body],
+                columns=options.get("columns"),
+                spaced="spaced" in options,
             )
+            blocks.append(r"{\small" + "\n" + table + "}\n")
+            options.clear()
         rows.clear()
 
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -549,6 +581,15 @@ def markdown_tables(path: Path) -> str:
             rows.append([cell.strip() for cell in line.strip("|").split("|")])
             continue
         flush()
+        found = re.fullmatch(r"<!-- tex: (.*) -->", line.strip())
+        if found:
+            for part in found[1].split(";"):
+                key, _, value = part.strip().partition("=")
+                options[key] = value
+        if line.startswith("> "):
+            blocks.append(
+                r"\par\smallskip{\footnotesize\noindent " + inline(line[2:]) + r"\par}" + "\n"
+            )
         if line.startswith("## "):
             heading = rf"\medskip\noindent\textbf{{{inline(line[3:])}}}\par\nobreak\smallskip"
             blocks.append(heading + "\n")
