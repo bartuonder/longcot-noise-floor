@@ -15,11 +15,16 @@
 
 ## From the preregistration
 
+<!-- tex: columns=l l l X p{2.5cm}; spaced -->
 | Date (UTC+3) | Tag | Commit | Change | Made before a trained model was evaluated? |
 | --- | --- | --- | --- | --- |
-| 2026-12-07 16:44 | `prereg-v1.1` | `e6a9da7` | Eligible-trace rule: a missing finish reason is accepted (`length` is still rejected) and exactly one closing `</think>` is required, instead of finish reason `stop`; repeated problems are merged. The finish reason is empty in 93% of rows. | Yes, before any training or evaluation. |
-| 2026-12-07 19:19 | `prereg-v1.2` | `9e9f103` | Sanity band for the accuracy of the base 0.5B model on MATH-500. | Yes: only the base model had been evaluated, and the only training was short throughput runs. Post-hoc: the band was chosen after the first base results were seen, so it is a check and not a test. |
-| 2026-12-07 20:49 | `prereg-v1.3` | `b3ecd7b` | Measured-noise rule: repeated evaluations of the base model varied more than independent sampling predicts, so the noise of RQ2 and of the variance components is the larger of the analytic and the measured value; the interval of the ratio of standard deviations comes from the F distribution. | Yes, after the repeated base evaluations that showed the extra variation and before any evaluation of a trained model. |
+| 2026-12-07 16:44 | `prereg-v1.1` | `e6a9da7` | Eligible-trace rule: a missing finish reason is accepted (`length` is still rejected) and exactly one closing `</think>` is required, instead of finish reason `stop`; repeated problems are merged. The finish reason is empty in 93% of rows. | Yes |
+| 2026-12-07 19:19 | `prereg-v1.2` | `9e9f103` | Sanity band for the accuracy of the base 0.5B model on MATH-500 (note on `prereg-v1.2`). | Yes (post-hoc check) |
+| 2026-12-07 20:49 | `prereg-v1.3` | `b3ecd7b` | Measured-noise rule for RQ2 and the variance components (note on `prereg-v1.3`). | Yes |
+
+> Note on `prereg-v1.2`: only the base model had been evaluated, and the only training was short throughput runs. The band was chosen after the first base results were seen, so it is a check and not a test; no decision rule uses it.
+>
+> Note on `prereg-v1.3`: repeated evaluations of the base model varied more than independent sampling predicts, so the noise of RQ2 and of the variance components is the larger of the analytic and the measured value; the interval of the ratio of standard deviations comes from the F distribution. It was made after the repeated base evaluations that showed the extra variation and before any evaluation of a trained model.
 
 ## Order of the amendments and the first trained-model evaluation
 
