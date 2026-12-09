@@ -1,0 +1,691 @@
+"""Independent check of the numbers in the paper.
+
+Every number the paper quotes is recomputed here from the raw files of `results/runs`
+(generations, training logs) and from `results/system`, with code that shares nothing with
+`eval/` or `scripts/report/`: only json, csv, numpy and scipy. The values are then compared
+with `paper/generated` (the macros and the tables). Bootstrap intervals use another seed and
+more resamples, so they agree within resampling noise, not exactly.
+
+    python -m scripts.audit_numbers [--runs results/runs] [--paper paper/generated]
+
+Not recomputed: grading itself (the stored `grade` of each response is used), the REML
+variance components, and teacher-forced NLL (copied from the GPU measurement).
+"""
+
+import argparse
+import csv
+import json
+import re
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from scipy import stats as sps
+
+SEED, RESAMPLES = 20261209, 20_000
+BENCHMARKS = ("math500", "amc23", "aime24")
+# Layers, key-value heads and head size of the two models, from their published configs.
+KV_BYTES = {"0.5B": 2 * 24 * 2 * 64 * 2, "1.5B": 2 * 28 * 2 * 128 * 2}
+
+
+@dataclass
+class Result:
+    name: str
+    paper: float
+    mine: float
+    tolerance: float
+
+    @property
+    def ok(self) -> bool:
+        return abs(self.paper - self.mine) <= self.tolerance + 1e-9
+
+
+RESULTS: list[Result] = []
+
+
+def check(name: str, paper: float, mine: float, tolerance: float = 0.051) -> None:
+    RESULTS.append(Result(name, float(paper), float(mine), tolerance))
+
+
+def number(text: str) -> float:
+    """The first number of a table cell or macro: '-16.9 [..]', '1,345', '\\ensuremath{5...}'."""
+    found = re.search(r"[-+]?\d[\d,]*\.?\d*", text.replace("$", ""))
+    if found is None:
+        raise ValueError(f"no number in {text!r}")
+    return float(found.group().replace(",", ""))
+
+
+def numbers(text: str) -> list[float]:
+    return [float(x.replace(",", "")) for x in re.findall(r"[-+]?\d[\d,]*\.?\d*", text)]
+
+
+# ---------------------------------------------------------------------------- loading
+
+
+@dataclass
+class Evaluation:
+    correct: np.ndarray  # per question: share of samples graded correct
+    unfinished: np.ndarray  # share without an end token
+    unfinished_wrong: np.ndarray  # share without an end token and not correct
+    tokens: np.ndarray  # mean generated tokens per question
+    loop: float
+    tokens_per_correct: float
+    outcomes: dict[str, float]  # shares of the four ways a response can end
+    budget: dict[int, float]  # accuracy counting only responses finished within a budget
+
+    @property
+    def accuracy(self) -> float:
+        return float(self.correct.mean())
+
+
+def has_loop(ids: Sequence[int]) -> bool:
+    """A block of 8 to 200 tokens repeated four times in a row inside the last 1,024 tokens."""
+    tail = np.asarray(ids[-1024:])
+    for block in range(8, min(200, len(tail) // 4) + 1):
+        same = np.flatnonzero(tail[block:] != tail[:-block])
+        edges = np.concatenate(([-1], same, [len(tail) - block]))
+        if np.diff(edges).max() - 1 >= 3 * block:
+            return True
+    return False
+
+
+def load_evaluation(path: Path, loops: bool = True) -> Evaluation:
+    per_question: dict[str, list[dict]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        per_question.setdefault(row["question_id"], []).append(row)
+    names = sorted(per_question)
+
+    def column(value) -> np.ndarray:
+        return np.array([np.mean([value(r) for r in per_question[n]]) for n in names])
+
+    rows = [r for n in names for r in per_question[n]]
+    correct = lambda r: r["grade"] == "correct"  # noqa: E731
+    stopped = lambda r: r["finish_reason"] == "stop"  # noqa: E731
+    total_correct = sum(correct(r) for r in rows)
+    looping = [not stopped(r) and has_loop(r["token_ids"]) for r in rows]
+    outcomes = {
+        "finished_correct": np.mean([stopped(r) and correct(r) for r in rows]),
+        "finished_wrong": np.mean([stopped(r) and not correct(r) for r in rows]),
+        "unfinished_looping": np.mean(looping),
+        "unfinished_not_looping": np.mean([not stopped(r) for r in rows]) - np.mean(looping),
+    }
+    budget = {
+        b: float(np.mean([correct(r) and stopped(r) and r["num_tokens"] <= b for r in rows]))
+        for b in (1024, 2048, 4096, 8192, 16384)
+    }
+    return Evaluation(
+        column(correct),
+        column(lambda r: not stopped(r)),
+        column(lambda r: not stopped(r) and not correct(r)),
+        column(lambda r: r["num_tokens"]),
+        float(np.mean([has_loop(r["token_ids"]) for r in rows])) if loops else float("nan"),
+        sum(r["num_tokens"] for r in rows) / total_correct if total_correct else float("inf"),
+        outcomes,
+        budget,
+    )
+
+
+def find(root: Path) -> dict[tuple[str, int, str], Path]:
+    """(model id, evaluation seed, benchmark) -> generations file."""
+    found = {}
+    for meta in sorted(root.glob("*/*/*/meta.json")):
+        seed = json.loads(meta.read_text(encoding="utf-8"))["seeds"].get("eval_base")
+        if seed is None:
+            continue
+        for bench in BENCHMARKS:
+            if (meta.parent / f"{bench}.jsonl").exists():
+                found[(meta.parent.name, seed, bench)] = meta.parent / f"{bench}.jsonl"
+    return found
+
+
+class Study:
+    def __init__(self, root: Path):
+        self.root, self.paths, self.cache = root, find(root), {}
+
+    def get(self, model: str, seed: int = 0, bench: str = "math500", loops: bool = False):
+        key = (model, seed, bench)
+        if key not in self.cache or (loops and np.isnan(self.cache[key].loop)):
+            self.cache[key] = load_evaluation(self.paths[key], loops)
+        return self.cache[key]
+
+
+# ---------------------------------------------------------------------------- statistics
+
+
+def draws(size: int, seed: int = SEED) -> np.ndarray:
+    return np.random.default_rng(seed).integers(0, size, (RESAMPLES, size))
+
+
+def interval(values: np.ndarray, resampled: np.ndarray) -> tuple[float, float]:
+    low, high = np.percentile(resampled, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def paired(first: np.ndarray, second: np.ndarray, seed: int = SEED) -> tuple[float, float, float]:
+    diff = first - second
+    idx = draws(len(diff), seed)
+    low, high = interval(diff, diff[idx].mean(axis=1))
+    return float(diff.mean()), low, high
+
+
+def t_interval(values: Sequence[float]) -> tuple[float, float, float]:
+    values = np.asarray(values, dtype=float)
+    half = sps.t.ppf(0.975, len(values) - 1) * values.std(ddof=1) / np.sqrt(len(values))
+    return float(values.mean()), float(values.mean() - half), float(values.mean() + half)
+
+
+def reversal(first: Sequence[float], second: Sequence[float], matched: bool) -> float:
+    sign = np.sign(np.mean(first) - np.mean(second))
+    pairs = (
+        list(zip(first, second, strict=True))
+        if matched
+        else [(a, b) for a in first for b in second]
+    )
+    return float(np.mean([np.sign(a - b) * sign < 0 for a, b in pairs]))
+
+
+# ---------------------------------------------------------------------------- the paper
+
+
+def macros(paper: Path) -> dict[str, str]:
+    text = (paper / "numbers.tex").read_text(encoding="utf-8")
+    return dict(re.findall(r"\\newcommand\{\\(\w+)\}\{(.*)\}$", text, flags=re.M))
+
+
+def table_rows(path: Path) -> list[list[str]]:
+    body = path.read_text(encoding="utf-8").split(r"\midrule")[1].split(r"\bottomrule")[0]
+    return [[c.strip() for c in line.rstrip("\\ ").split("&")] for line in body.strip().split("\n")]
+
+
+def csv_rows(path: Path) -> list[dict[str, str]]:
+    return list(csv.DictReader(path.open(encoding="utf-8")))
+
+
+def audit_serving(study: Study, paper: Path) -> None:
+    for row in table_rows(paper / "system_quantization.tex"):
+        model = row[0].replace(" (post-hoc)", "")
+        mine = study.get(f"{model}.{row[1]}")
+        check(
+            f"system_quantization {row[0]} {row[1]} accuracy", number(row[2]), 100 * mine.accuracy
+        )
+
+
+def noise(study: Study, models: dict[str, Evaluation]) -> tuple[dict[str, float], float]:
+    """Analytic sampling sd per run type, and the sd measured over repeated evaluations."""
+    analytic = {}
+    for method in ("full", "lora"):
+        variances = []
+        for e in runs_of(models, method).values():
+            k = 4  # samples per MATH-500 question; p(1-p)/(k-1) per question
+            variances.append((e.correct * (1 - e.correct) / (k - 1)).sum() / len(e.correct) ** 2)
+        analytic[method] = float(np.sqrt(np.mean(variances)))
+    groups = [
+        [study.get(m, s).accuracy for s in range(4) if (m, s, "math500") in study.paths]
+        for m in ("base-0.5b", "full-d1-t1")
+    ]
+    squares = sum(((np.array(g) - np.mean(g)) ** 2).sum() for g in groups)
+    return analytic, float(np.sqrt(squares / sum(len(g) - 1 for g in groups)))
+
+
+def audit_models(study: Study, paper: Path) -> dict[str, Evaluation]:
+    """Tables of MATH-500 results and of all benchmarks, one row per model."""
+    models = {}
+    for row in table_rows(paper / "table_runs.tex"):
+        model = row[0]
+        mine = study.get(model, 0, "math500", loops=True)
+        models[model] = mine
+        check(f"table_runs {model} accuracy", number(row[1]), 100 * mine.accuracy)
+        if "[" in row[2]:
+            reference = study.get("base-1.5b" if "1.5b" in model else "base-0.5b")
+            for k, (cell, value) in enumerate(
+                zip(numbers(row[2]), paired(mine.correct, reference.correct), strict=True)
+            ):
+                check(
+                    f"table_runs {model} change #{k}", cell, 100 * value, 0.051 if k == 0 else 0.25
+                )
+        check(f"table_runs {model} tokens", number(row[3]), mine.tokens.mean(), 0.51)
+        check(f"table_runs {model} unfinished", number(row[4]), 100 * mine.unfinished.mean())
+        check(f"table_runs {model} loop", number(row[5]), 100 * mine.loop)
+    for row in table_rows(paper / "table_benchmarks.tex"):
+        scores = [100 * study.get(row[0], 0, b).accuracy for b in BENCHMARKS]
+        for cell, value, bench in zip(row[1:4], scores, BENCHMARKS, strict=True):
+            check(f"table_benchmarks {row[0]} {bench}", number(cell), value)
+        check(f"table_benchmarks {row[0]} mean", number(row[4]), float(np.mean(scores)))
+    return models
+
+
+def runs_of(models: dict[str, Evaluation], method: str) -> dict[str, Evaluation]:
+    return {
+        m: e
+        for m, e in models.items()
+        if m.startswith(f"{method}-d") and not m.endswith("repeat") and "1.5b" not in m
+    }
+
+
+def audit_effects(study: Study, models: dict[str, Evaluation], values: dict, paper: Path) -> None:
+    base = models["base-0.5b"]
+    check("BaseAccuracy", number(values["BaseAccuracy"]), 100 * base.accuracy)
+    deltas = {}
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        runs = runs_of(models, method)
+        assert len(runs) == 6, runs.keys()
+        deltas[method] = {m: 100 * (e.accuracy - base.accuracy) for m, e in runs.items()}
+        mean, low, high = t_interval(list(deltas[method].values()))
+        for suffix, value in (("", mean), ("Low", low), ("High", high)):
+            check(f"Delta{title}{suffix}", number(values[f"Delta{title}{suffix}"]), value)
+    full, lora = deltas["full"], deltas["lora"]
+    matched = [lora[m.replace("full", "lora")] - d for m, d in full.items()]
+    for suffix, value in zip(("", "Low", "High"), t_interval(matched), strict=True):
+        check(f"LoraMinusFull{suffix}", number(values[f"LoraMinusFull{suffix}"]), value)
+    mean, low, high = paired(models["lora-1.5b-d1-t1"].correct, study.get("base-1.5b").correct)
+    for suffix, value in zip(("", "Low", "High"), (mean, low, high), strict=True):
+        check(f"DeltaLarge{suffix}", number(values[f"DeltaLarge{suffix}"]), 100 * value, 0.15)
+
+    # RQ1: how many full runs meet all three conditions.
+    counted = 0
+    for run in runs_of(models, "full").values():
+        _, _, delta_high = paired(run.correct, base.correct)
+        _, unfinished_low, _ = paired(run.unfinished, base.unfinished)
+        counted += delta_high < 0 and run.tokens.mean() > base.tokens.mean() and unfinished_low > 0
+    check("RunsCounted", number(values["RunsCounted"]), counted, 0)
+
+    # RQ4: the truncation share of the loss over the full runs that lose two points or more.
+    entering = [e for m, e in runs_of(models, "full").items() if full[m] <= -2]
+    check("RunsEntering", number(values["RunsEntering"]), len(entering), 0)
+    loss = base.correct - np.mean([e.correct for e in entering], axis=0)
+    extra = np.mean([e.unfinished_wrong for e in entering], axis=0) - base.unfinished_wrong
+    idx = draws(len(loss))
+    share = extra.mean() / loss.mean()
+    low, high = np.percentile(extra[idx].mean(axis=1) / loss[idx].mean(axis=1), [2.5, 97.5])
+    for suffix, value in (("", share), ("Low", low), ("High", high)):
+        check(f"TruncationShare{suffix}", number(values[f"TruncationShare{suffix}"]), value, 0.03)
+
+    # RQ5a: tokens per correct answer, against the base model of the same size.
+    cost = {m: e.tokens_per_correct for m, e in models.items()}
+    check("BaseTokensPerCorrect", number(values["BaseTokensPerCorrect"]), cost["base-0.5b"], 0.51)
+    small = [c for m, c in cost.items() if m.startswith(("full", "lora-d")) and "1.5b" not in m]
+    check(
+        "TrainedTokensPerCorrectLow", number(values["TrainedTokensPerCorrectLow"]), min(small), 0.51
+    )
+    check(
+        "TrainedTokensPerCorrectHigh",
+        number(values["TrainedTokensPerCorrectHigh"]),
+        max(small),
+        0.51,
+    )
+    ratios = [
+        c / cost["base-1.5b" if "1.5b" in m else "base-0.5b"]
+        for m, c in cost.items()
+        if not m.startswith("base")
+    ]
+    check("CostRatioLow", number(values["CostRatioLow"]), min(ratios))
+    check("CostRatioHigh", number(values["CostRatioHigh"]), max(ratios))
+    check("CostRuns", number(values["CostRuns"]), len(ratios), 0)
+
+    # RQ2: noise, the ratio of run-to-run spread to noise, and reversals.
+    analytic, measured = noise(study, models)
+    df = (5, 6)  # runs of one type, and re-evaluations
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        a = analytic[method]
+        check(f"AnalyticNoise{title}", number(values[f"AnalyticNoise{title}"]), 100 * a)
+        check(f"MeasuredNoise{title}", number(values[f"MeasuredNoise{title}"]), 100 * measured)
+        spread = np.std([e.accuracy for e in runs_of(models, method).values()], ddof=1)
+        ratio = spread / max(a, measured)
+        low = np.sqrt(ratio**2 / sps.f.ppf(0.975, *df))
+        high = np.sqrt(ratio**2 / sps.f.ppf(0.025, *df))
+        for suffix, value in (("", ratio), ("Low", low), ("High", high)):
+            check(
+                f"SigmaRatio{title}{suffix}",
+                number(values[f"SigmaRatio{title}{suffix}"]),
+                value,
+                0.0051,
+            )
+
+    acc = {m: e.accuracy for m, e in models.items()}
+    f_runs = [m for m in runs_of(models, "full")]
+    l_runs = [m for m in runs_of(models, "lora")]
+    rates = {
+        "lora_vs_full_matched": reversal([acc[m] for m in l_runs], [acc[m] for m in f_runs], True),
+        "full_vs_base": reversal([acc[m] for m in f_runs], [acc["base-0.5b"]] * 6, False),
+        "lora_vs_base": reversal([acc[m] for m in l_runs], [acc["base-0.5b"]] * 6, False),
+    }
+    for method, runs in (("full", f_runs), ("lora", l_runs)):
+        for first, second in ((1, 2), (1, 3), (2, 3)):
+            a = [acc[m] for m in runs if m.split("-")[1] == f"d{first}"]
+            b = [acc[m] for m in runs if m.split("-")[1] == f"d{second}"]
+            rates[f"{method}_subset{first}_vs_subset{second}"] = reversal(a, b, False)
+    for row in table_rows(paper / "table_reversal.tex"):
+        name = row[0].replace(r"\_", "_")
+        if name in rates:
+            check(f"table_reversal {name}", number(row[1]), rates[name], 0.0051)
+    span = lambda method: [v for k, v in rates.items() if k.startswith(f"{method}_subset")]  # noqa: E731
+    check(
+        "ReversalLoraFull",
+        number(values["ReversalLoraFull"]),
+        rates["lora_vs_full_matched"],
+        0.0051,
+    )
+    check(
+        "ReversalSubsetsLow",
+        number(values["ReversalSubsetsLow"]),
+        min(span("full") + span("lora")),
+        0.0051,
+    )
+    check(
+        "ReversalSubsetsHigh",
+        number(values["ReversalSubsetsHigh"]),
+        max(span("full") + span("lora")),
+        0.0051,
+    )
+    check(
+        "ReversalLoraSubsetsLow",
+        number(values["ReversalLoraSubsetsLow"]),
+        min(span("lora")),
+        0.0051,
+    )
+    check(
+        "ReversalFullSubsetsHigh",
+        number(values["ReversalFullSubsetsHigh"]),
+        max(span("full")),
+        0.0051,
+    )
+
+    # RQ6: the 1.5B run loses less than the 0.5B LoRA run of the same subset and seed.
+    check("RQ6 smaller", 1, float(abs(lora["lora-d1-t1"]) > abs(100 * mean)), 0)
+
+
+def audit_figures(models: dict[str, Evaluation], repo: Path) -> None:
+    """The data behind the outcome and budget figures, from the raw generations."""
+    groups = {
+        "base": ["base-0.5b"],
+        "full": list(runs_of(models, "full")),
+        "lora": list(runs_of(models, "lora")),
+    }
+    analysis = repo / "results/analysis"
+    for row in csv_rows(analysis / "outcomes.csv"):
+        mine = np.mean([models[m].outcomes[row["category"]] for m in groups[row["group"]]])
+        check(f"outcomes {row['group']} {row['category']}", 100 * float(row["share"]), 100 * mine)
+    for row in csv_rows(analysis / "budget.csv"):
+        if row["group"] in groups:
+            mine = np.mean([models[m].budget[int(row["budget"])] for m in groups[row["group"]]])
+            check(
+                f"budget {row['group']} {row['budget']}", 100 * float(row["accuracy"]), 100 * mine
+            )
+
+
+def audit_learning(study: Study, models: dict[str, Evaluation], runs: Path, paper: Path) -> None:
+    for row in table_rows(paper / "table_learning.tex"):
+        run = row[0]
+        train = runs / run / "train"
+        steps = list(csv.DictReader((train / "metrics.csv").open(encoding="utf-8")))
+        valid = list(csv.DictReader((train / "validation.csv").open(encoding="utf-8")))
+        check(
+            f"learning {run} train loss",
+            number(row[1]),
+            np.mean([float(s["loss"]) for s in steps[-100:]]),
+            0.0005,
+        )
+        check(f"learning {run} validation loss", number(row[2]), float(valid[-1]["loss"]), 0.0005)
+        base = "base-1.5b" if "1.5b" in run else "base-0.5b"
+        mean, low, high = paired(models[run].tokens, study.get(base).tokens)
+        check(f"learning {run} tokens", number(row[3]), models[run].tokens.mean(), 0.51)
+        for cell, value, what in zip(
+            numbers(row[4]), (mean, low, high), ("shift", "low", "high"), strict=True
+        ):
+            check(f"learning {run} {what}", cell, value, 25.5 if what != "shift" else 0.51)
+
+
+def audit_variance(study: Study, models: dict[str, Evaluation], paper: Path) -> None:
+    """Method-of-moments components, from the 3 x 2 table of run accuracies."""
+    analytic, measured = noise(study, models)
+    for method in ("full", "lora"):
+        runs = runs_of(models, method)
+        table = np.array(
+            [[100 * runs[f"{method}-d{d}-t{t}"].accuracy for t in (1, 2)] for d in (1, 2, 3)]
+        )
+        sd_sampling = 100 * max(analytic[method], measured)
+        n_rows, n_cols = table.shape
+        row_means, col_means, grand = table.mean(1), table.mean(0), table.mean()
+        residual = table - row_means[:, None] - col_means[None, :] + grand
+        ms_rows = n_cols * np.sum((row_means - grand) ** 2) / (n_rows - 1)
+        ms_cols = n_rows * np.sum((col_means - grand) ** 2) / (n_cols - 1)
+        ms_err = np.sum(residual**2) / ((n_rows - 1) * (n_cols - 1))
+        mine = {
+            "subset": max(0.0, (ms_rows - ms_err) / n_cols),
+            "seed": max(0.0, (ms_cols - ms_err) / n_rows),
+            "residual": max(0.0, ms_err - sd_sampling**2),
+        }
+        for row in table_rows(paper / "table_variance.tex"):
+            if row[0] == method and row[1] == "moments":
+                check(f"variance {method} moments {row[2]}", number(row[3]), mine[row[2]], 0.0051)
+
+
+def audit_quantization(study: Study, paper: Path, values: dict) -> None:
+    sources = {
+        "base-0.5b": "base-0.5b",
+        "lora-d1-t1": "lora-d1-t1",
+        "full-d1-t1": "full-d1-t1",
+    }
+    macros_by_scheme = {"fp8": "Weights", "fp8kv": "Kv", "fp8kvcal": "KvCal", "awq": "Awq"}
+    title = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
+    counts = {"long": 0, "short": 0, "undetermined": 0}
+    rows = table_rows(paper / "table_quantization_accuracy.tex")
+    for row in rows:
+        model, scheme = row[0], row[1].replace(" (post-hoc)", "")
+        reference = study.get(f"{sources[model]}.bf16")
+        quantized = study.get(f"{sources[model]}.{scheme}")
+        delta = paired(quantized.correct, reference.correct)
+        order = np.argsort(reference.tokens, kind="stable")
+        third = len(order) // 3
+        gap = quantized.correct - reference.correct
+        short, long = gap[order[:third]], gap[order[-third:]]
+        resampled = long[draws(third)].mean(axis=1) - short[draws(third, SEED + 1)].mean(axis=1)
+        low, high = interval(gap, resampled)
+        difference = long.mean() - short.mean()
+        cells = numbers(row[2]) + numbers(row[3]) + [number(row[4]), number(row[5])]
+        mine = [100 * v for v in delta] + [100 * v for v in (difference, low, high)]
+        mine += [
+            100 * reference.correct[order[:third]].mean(),
+            100 * reference.correct[order[-third:]].mean(),
+        ]
+        for k, (cell, value) in enumerate(zip(cells, mine, strict=True)):
+            check(
+                f"quantization {model} {scheme} #{k}",
+                cell,
+                value,
+                0.051 if k in (0, 3, 6, 7) else 0.25,
+            )
+        counts["long" if high < 0 else "short" if low > 0 else "undetermined"] += 1
+        if macros_by_scheme[scheme]:
+            key = f"Quant{title[model]}{macros_by_scheme[scheme]}"
+            check(key, number(values[key]), 100 * delta[0], 0.051)
+    check("QuantVariants", number(values["QuantVariants"]), len(rows), 0)
+    check("QuantLongWorse", number(values["QuantLongWorse"]), counts["long"], 0)
+    check("QuantShortWorse", number(values["QuantShortWorse"]), counts["short"], 0)
+    check("QuantUndetermined", number(values["QuantUndetermined"]), counts["undetermined"], 0)
+
+
+def audit_system(results: Path, values: dict) -> None:
+    sysdir = results / "system"
+    tput = csv_rows(sysdir / "throughput.csv")
+    for row in tput:
+        check(
+            f"throughput tokens/s {row['model']} {row['micro_batch_tokens']}",
+            float(row["tokens_per_second"]),
+            float(row["tokens"]) / float(row["seconds"]),
+            0.005 * float(row["tokens_per_second"]),
+        )
+    pick = lambda rows, **kw: next(r for r in rows if all(r[k] == v for k, v in kw.items()))  # noqa: E731
+    packed = float(
+        pick(tput, model="full-0.5b", packing="True", micro_batch_tokens="16384")[
+            "tokens_per_second"
+        ]
+    )
+    plain = float(
+        pick(tput, model="full-0.5b", packing="False", micro_batch_tokens="16384")[
+            "tokens_per_second"
+        ]
+    )
+    check("TputPacked", number(values["TputPacked"]), packed, 0.51)
+    check("TputUnpacked", number(values["TputUnpacked"]), plain, 0.51)
+    check("TputPackGain", number(values["TputPackGain"]), 100 * (packed / plain - 1))
+    check(
+        "TputLora",
+        number(values["TputLora"]),
+        float(pick(tput, model="lora-0.5b", micro_batch_tokens="16384")["tokens_per_second"]),
+        0.51,
+    )
+    check(
+        "TputLarge",
+        number(values["TputLarge"]),
+        float(pick(tput, model="lora-1.5b", micro_batch_tokens="16384")["tokens_per_second"]),
+        0.51,
+    )
+
+    attention = csv_rows(sysdir / "attention.csv")
+    for row in attention:
+        if row["status"] == "ok":
+            tokens = int(row["length"])
+            check(
+                f"attention {row['attention']} {tokens}",
+                float(row["tokens_per_second"]),
+                tokens / float(row["median_seconds"]),
+                0.02 * tokens / float(row["median_seconds"]),
+            )
+    lengths = sorted({int(r["length"]) for r in attention})
+    eager = pick(attention, attention="eager", length=str(lengths[-2]))
+    sdpa = pick(attention, attention="sdpa", length=str(lengths[-2]))
+    check(
+        "AttnSpeedup",
+        number(values["AttnSpeedup"]),
+        float(sdpa["tokens_per_second"]) / float(eager["tokens_per_second"]),
+    )
+    check("AttnEagerTps", number(values["AttnEagerTps"]), float(eager["tokens_per_second"]), 0.51)
+    check("AttnEagerMem", number(values["AttnEagerMem"]), float(eager["peak_memory_gib"]))
+    check("AttnSdpaMem", number(values["AttnSdpaMem"]), float(sdpa["peak_memory_gib"]))
+
+    compiled = csv_rows(sysdir / "compile.csv")
+    off, on = pick(compiled, compile="off"), pick(compiled, compile="on")
+    change = 100 * (float(on["tokens_per_second"]) / float(off["tokens_per_second"]) - 1)
+    check("CompileChange", number(values["CompileChange"]), change)
+    check("CompileFirstOn", number(values["CompileFirstOn"]), float(on["first_step_seconds"]))
+
+    kernel = csv_rows(sysdir / "kernel.csv")
+    top = str(max(int(r["length"]) for r in kernel))
+    for method, title in (
+        ("naive", "Naive"),
+        ("chunked_pytorch", "Chunked"),
+        ("triton", "Triton"),
+        ("liger", "Liger"),
+    ):
+        row = pick(kernel, method=method, length=top, head_gradient="True")
+        check(
+            f"Kernel{title}Ms",
+            number(values[f"Kernel{title}Ms"]),
+            1000 * float(row["median_seconds"]),
+        )
+        check(
+            f"Kernel{title}Mem", number(values[f"Kernel{title}Mem"]), float(row["extra_memory_gib"])
+        )
+
+    for stem, prefix in (("distributed", "NoPeer"), ("distributed_p2p", "Peer")):
+        rows = csv_rows(sysdir / f"{stem}.csv")
+        single = float(pick(rows, world_size="1")["tokens_per_second"])
+        for method, sync, size, name in (
+            ("ddp", "once", "2", "DdpTwo"),
+            ("ddp", "once", "4", "DdpFour"),
+            ("ddp", "every_micro_batch", "4", "DdpEveryFour"),
+            ("fsdp", "once", "4", "FsdpFour"),
+            ("fsdp", "every_micro_batch", "4", "FsdpEveryFour"),
+        ):
+            row = pick(rows, method=method, gradient_sync=sync, world_size=size)
+            check(
+                f"{prefix}{name}",
+                number(values[f"{prefix}{name}"]),
+                100 * float(row["tokens_per_second"]) / (int(size) * single),
+            )
+        nccl = pick(rows, method="fsdp", gradient_sync="once", world_size="4")["nccl_share"]
+        check(f"{prefix}FsdpNccl", number(values[f"{prefix}FsdpNccl"]), 100 * float(nccl))
+
+    inference = csv_rows(sysdir / "inference.csv")
+    for row in inference:
+        check(
+            f"inference {row['backend']} {row['concurrency']}",
+            float(row["output_tokens_per_second"]),
+            float(row["output_tokens"]) / float(row["seconds"]),
+            1.0,
+        )
+    top = max(int(r["concurrency"]) for r in inference)
+    ratio = float(
+        pick(inference, backend="vllm", concurrency=str(top))["output_tokens_per_second"]
+    ) / float(pick(inference, backend="hf", concurrency=str(top))["output_tokens_per_second"])
+    check("InfRatioTop", number(values["InfRatioTop"]), ratio)
+
+    profile = csv_rows(sysdir / "profile_ops.csv")
+    for rank, title in enumerate(("One", "Two", "Three")):
+        check(
+            f"ProfShare{title}",
+            number(values[f"ProfShare{title}"]),
+            100 * float(profile[rank]["share"]),
+        )
+    kv = csv_rows(sysdir / "kv_cache.csv")
+    check("KvSmallBytes", number(values["KvSmallBytes"]), KV_BYTES["0.5B"], 0)
+    check("KvLargeBytes", number(values["KvLargeBytes"]), KV_BYTES["1.5B"], 0)
+    for row, size in zip(kv, ("0.5B", "1.5B"), strict=True):
+        check(f"kv measured {size}", float(row["measured_bytes_per_token"]), KV_BYTES[size], 5.0)
+        check(
+            f"kv sequences {size}",
+            float(row["sequences_of_16384_tokens"]),
+            int(row["pool_tokens"]) // 16384,
+            1,
+        )
+
+
+def audit_data(root: Path, values: dict) -> None:
+    summary = json.loads((root / "results/data/summary.json").read_text(encoding="utf-8"))
+    check("EligibleProblems", number(values["EligibleProblems"]), summary["eligible_problems"], 0)
+    check("ExaminedExamples", number(values["ExaminedExamples"]), summary["examined"], 0)
+    check("TooLongExamples", number(values["TooLongExamples"]), summary["too_long"], 0)
+    check(
+        "ContaminatedProblems",
+        number(values["ContaminatedProblems"]),
+        sum(summary["contaminated"].values()),
+        0,
+    )
+    for name, macro in (("subset1", "SubsetSize"), ("validation", "ValidationSize")):
+        ids = (root / "results/data" / f"{name}.ids.csv").read_text(encoding="utf-8").splitlines()
+        check(macro, number(values[macro]), len(ids) - 1, 0)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path("."))
+    args = parser.parse_args(argv)
+    repo = args.repo
+    paper, runs = repo / "paper/generated", repo / "results/runs"
+    values = macros(paper)
+    study = Study(runs)
+    audit_data(repo, values)
+    models = audit_models(study, paper)
+    audit_effects(study, models, values, paper)
+    audit_figures(models, repo)
+    audit_learning(study, models, runs, paper)
+    audit_variance(study, models, paper)
+    audit_quantization(study, paper, values)
+    audit_serving(study, paper)
+    audit_system(repo / "results", values)
+    bad = [r for r in RESULTS if not r.ok]
+    print(f"{len(RESULTS)} numbers recomputed, {len(bad)} differ")
+    for r in bad:
+        print(
+            f"  DIFFERS {r.name}: paper {r.paper:g}, recomputed {r.mine:.4g} "
+            f"(tolerance {r.tolerance:g})"
+        )
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
