@@ -1,0 +1,60 @@
+{
+  "dataset": "open-r1/OpenR1-Math-220k",
+  "dataset_revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
+  "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "splits": {
+    "short_subset1": {
+      "original_examples": 8000,
+      "problem_not_found": 0,
+      "same_problem_and_uuid_in_several_rows": 1681,
+      "several_rows_with_different_solutions": 0,
+      "answer_check": {
+        "mismatch": 1,
+        "no_boxed": 3127,
+        "ok": 4872
+      },
+      "contaminated": {},
+      "too_long": 0,
+      "examples": 4872,
+      "dropped": 3128,
+      "target_tokens": 1715528,
+      "total_tokens": 2380246,
+      "target_length_percentiles": {
+        "0": 14,
+        "25": 186,
+        "50": 289,
+        "75": 457,
+        "95": 822,
+        "99": 1173,
+        "100": 4632
+      },
+      "parquet_sha256": "d2d14f1bfb4a4e330e6a98358704edcfdbe29d4ce4ae423ecbcb5c2f9f596197"
+    },
+    "short_validation": {
+      "original_examples": 200,
+      "problem_not_found": 0,
+      "same_problem_and_uuid_in_several_rows": 39,
+      "several_rows_with_different_solutions": 0,
+      "answer_check": {
+        "no_boxed": 75,
+        "ok": 125
+      },
+      "contaminated": {},
+      "too_long": 0,
+      "examples": 125,
+      "dropped": 75,
+      "target_tokens": 42490,
+      "total_tokens": 59802,
+      "target_length_percentiles": {
+        "0": 53,
+        "25": 189,
+        "50": 274,
+        "75": 436,
+        "95": 756,
+        "99": 944,
+        "100": 1171
+      },
+      "parquet_sha256": "40e4e5c87cdf305c7c768fa94ac2c93a34cec57dd3236532be9875333286649f"
+    }
+  }
+}
