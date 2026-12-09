@@ -994,6 +994,47 @@ def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
         check(f"LigerChunks{name}", number(values[f"LigerChunks{name}"]), -(-tokens // size), 0)
         if name == "Short":
             check("LigerChunkShort", number(values["LigerChunkShort"]), size, 0)
+
+    # The sentence that compares Liger with the naive loss, rebuilt from the raw rows.
+    def at(method: str, length: int, head: str, column: str) -> float:
+        return next(
+            float(r[column])
+            for r in kernel
+            if (r["method"], int(r["length"]), r["head_gradient"]) == (method, length, head)
+        )
+
+    for head, label in (("True", "trainable"), ("False", "frozen")):
+        faster = [
+            n
+            for n in lengths
+            if at("liger", n, head, "median_seconds") < at("naive", n, head, "median_seconds")
+        ]
+        lighter = [
+            n
+            for n in lengths
+            if at("liger", n, head, "extra_memory_gib") < at("naive", n, head, "extra_memory_gib")
+        ]
+        sentence = values["LigerVersusNaive"]
+        part = sentence.split("; ")[0 if head == "True" else 1]
+        check(
+            f"LigerVersusNaive {label} head names the faster lengths",
+            1,
+            float(
+                ("never faster than the naive loss" in part) == (not faster)
+                and all(
+                    (f"{n:,}" in part) == (n in faster)
+                    for n in lengths
+                    if 0 < len(faster) < len(lengths)
+                )
+            ),
+            0,
+        )
+        check(
+            f"LigerVersusNaive {label} head memory",
+            1,
+            float(("less extra memory at every length" in part) == (len(lighter) == len(lengths))),
+            0,
+        )
     for length in lengths:
         for head in ("True", "False"):
             losses = [

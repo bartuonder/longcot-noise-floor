@@ -383,6 +383,44 @@ def liger_chunks(tokens: int, vocab: int, hidden: int) -> tuple[int, int]:
     return chunk, cdiv(tokens, chunk)
 
 
+def liger_versus_naive(rows: Sequence[Mapping[str, str]]) -> str:
+    """Where the Liger loss is faster than the naive one, and where it uses less memory."""
+    lengths = sorted({int(r["length"]) for r in rows})
+    parts = []
+    for head, label in (("True", "a trainable head"), ("False", "a frozen head")):
+
+        def row(method: str, length: int, head: str = head) -> Mapping[str, str]:
+            return _one(rows, method=method, length=str(length), head_gradient=head)
+
+        faster = [
+            n
+            for n in lengths
+            if float(row("liger", n)["median_seconds"]) < float(row("naive", n)["median_seconds"])
+        ]
+        lighter = [
+            n
+            for n in lengths
+            if float(row("liger", n)["extra_memory_gib"])
+            < float(row("naive", n)["extra_memory_gib"])
+        ]
+        speed = (
+            "never faster than the naive loss"
+            if not faster
+            else "faster than the naive loss only at "
+            + ", ".join(f"{n:,}" for n in faster)
+            + " tokens"
+            if len(faster) < len(lengths)
+            else "faster than the naive loss at every length"
+        )
+        memory = (
+            "less extra memory at every length"
+            if len(lighter) == len(lengths)
+            else f"less extra memory at {len(lighter)} of {len(lengths)} lengths"
+        )
+        parts.append(f"with {label}, is {speed} and uses {memory}")
+    return "In our measurement the Liger loss, " + "; ".join(parts) + "."
+
+
 def _kernel(rows: list[dict[str, str]]) -> dict[str, str]:
     from bench.kernel import HIDDEN, VOCAB
 
@@ -395,6 +433,7 @@ def _kernel(rows: list[dict[str, str]]) -> dict[str, str]:
     chunk, chunks = liger_chunks(int(short), VOCAB, HIDDEN)
     result["LigerChunkShort"], result["LigerChunksShort"] = str(chunk), str(chunks)
     result["LigerChunksLong"] = str(liger_chunks(int(long), VOCAB, HIDDEN)[1])
+    result["LigerVersusNaive"] = liger_versus_naive(rows)
     for method, title in (
         ("naive", "Naive"),
         ("chunked_pytorch", "Chunked"),
@@ -518,12 +557,14 @@ def _names() -> tuple[str, ...]:
         "kernel": [
             {
                 "method": m,
-                "length": "1",
-                "head_gradient": "True",
+                "length": n,
+                "head_gradient": h,
                 "median_seconds": "1",
                 "extra_memory_gib": "1",
             }
             for m in ("naive", "chunked_pytorch", "triton", "liger")
+            for n in ("1", "2")
+            for h in ("True", "False")
         ],
         "distributed": [
             {

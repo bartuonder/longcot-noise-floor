@@ -126,3 +126,13 @@ read. A lightweight tag has no date of its own: the dates above are commit dates
 controls. The order of the tags and the first training start (2026-12-07 20:49:47 UTC+3 for
 `lora-d1-t1`, 40 seconds after the commit of `prereg-v1.3`) comes from the repository and the run metadata only.
 
+## Liger kernel source (2026-12-10)
+
+Source: the wheel of `liger-kernel` 0.6.2 from PyPI (sha256 `303b9bbf5c10f9289c3139afb41e4d989e8c809516624a106b89b064163d971d`), file `liger_kernel/ops/fused_linear_cross_entropy.py`.
+
+| Item | Result |
+| --- | --- |
+| Chunk size | `inc_factor = cdiv(V, H)`, `chunk_size = next_power_of_2(cdiv(BT, inc_factor))`, `num_chunks = cdiv(BT, chunk_size)`; matches `scripts.report.system.liger_chunks`. |
+| Head gradient | `grad_weight += mm(grad_logits_chunk.t(), input_chunk).float()` inside the loop over chunks, so each chunk updates the whole weight gradient; the accumulator has the weight dtype unless `accum_dtype` is given. |
+| Comparison with the naive loss | Read from `results/system/kernel.csv` by `scripts.report.system.liger_versus_naive`, rebuilt independently in `scripts.audit_numbers`. |
+

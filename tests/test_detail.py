@@ -388,3 +388,24 @@ def test_relative_loss_macros(tmp_path):
     made = detail.relative_loss(tmp_path)
     assert made["RelLossSmall"] == "-55.0" and made["RelLossLargeLow"] == "-27.0"
     assert made["RelLossGap"] == "+32.0"
+
+
+def test_liger_versus_naive_reads_speed_and_memory_from_the_rows():
+    def rows(liger_seconds: dict[int, float]) -> list[dict[str, str]]:
+        return [
+            {
+                "method": method,
+                "length": str(length),
+                "head_gradient": head,
+                "median_seconds": str(liger_seconds[length] if method == "liger" else 1.0),
+                "extra_memory_gib": "1" if method == "liger" else "2",
+            }
+            for method in ("naive", "liger")
+            for length in (1000, 2000)
+            for head in ("True", "False")
+        ]
+
+    text = system.liger_versus_naive(rows({1000: 2.0, 2000: 0.5}))
+    assert "is never faster" not in text.split("; ")[1]
+    assert "faster than the naive loss only at 2,000 tokens" in text
+    assert text.count("less extra memory at every length") == 2

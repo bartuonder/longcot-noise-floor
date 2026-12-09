@@ -422,11 +422,14 @@ naive loss takes \KernelNaiveMs{} ms and \KernelNaiveMem{} GiB of extra memory, 
 \KernelChunkedMs{} ms and \KernelChunkedMem{} GiB, our Triton kernel \KernelTritonMs{} ms and
 \KernelTritonMem{} GiB, and Liger \KernelLigerMs{} ms and \KernelLigerMem{} GiB. With a trainable head, the time of the Liger loss hardly depends
 on the length: \KernelLigerShortMs{} ms at \KernelShortLen{} tokens, against
-\KernelNaiveShortMs{} ms for the naive loss. We checked the benchmark: one function times
+\KernelNaiveShortMs{} ms for the naive loss. \LigerVersusNaive{} These statements are read
+from the measurements of Tables~\ref{tab:system_kernel_head} and~\ref{tab:system_kernel_nohead};
+the Liger paper reports gains for whole models and gives no figure for this loss alone, so our
+measurement neither confirms nor contradicts it. We checked the benchmark: one function times
 all four methods with warm-up steps, the GPU is synchronized before and after every timed
 step, the Liger loss is called with the arguments its library documents, and its loss value
-agrees with those of the other methods. In the library source (version \LigerVersion{}) the
-chunk size follows from the ratio of the vocabulary to the hidden size, which gives
+agrees with those of the other methods. In the library source (version \LigerVersion{}, file
+\texttt{ops/fused\_linear\_cross\_entropy.py}) the chunk size follows from the ratio of the vocabulary to the hidden size, which gives
 \LigerChunksShort{} chunks of \LigerChunkShort{} tokens at \KernelShortLen{} tokens and
 \LigerChunksLong{} chunks at \KernelLen{}; with a trainable head each chunk updates the whole
 weight gradient. We did not profile it. The time describes this configuration (the output
