@@ -333,7 +333,11 @@ run of the same subset and seed.
 fine-tuning: the matched difference is \LoraMinusFull{} points [\LoraMinusFullLow{},
 \LoraMinusFullHigh{}], an interval that includes zero. The two methods also differ in learning
 rate and in how much the models changed, so this is a comparison of two recipes, not of
-the two kinds of adaptation. The evaluation itself is noisy: repeated evaluations of the same
+the two kinds of adaptation. The validation loss of full fine-tuning
+(Figure~\ref{fig:training.pdf}) rises after step \ValidationRiseStep{}, in epoch
+\ValidationRiseEpoch{}, from \ValidationFullBefore{} to \ValidationFullEnd{} at the end of
+training; that of LoRA also rises, but less, from \ValidationLoraBefore{} to
+\ValidationLoraEnd{} (means over the six runs of each method). The evaluation itself is noisy: repeated evaluations of the same
 model have a standard deviation of \MeasuredNoiseFull{} points, more than the
 \AnalyticNoiseFull{} points that independent sampling of answers would give. The variation between training runs of one type
 could not be told apart from this noise, yet single runs reversed some comparisons between
@@ -394,7 +398,12 @@ two tables are not comparable row by row.
 Code, preregistration, data subset identifiers and analysis are at
 \url{https://github.com/bartuonder/longcot-noise-floor}; models and generations are at
 \url{https://huggingface.co/Bartu0nder}. The tables and figures are rebuilt from the
-released generations on a CPU with \texttt{make reproduce-analysis}.
+released generations on a CPU with \texttt{make reproduce-analysis}. The script
+\texttt{scripts/audit\_numbers.py} recomputes the numbers of the paper independently of
+the analysis code, from the raw generations, the training logs and the system
+measurements, and compares them with the generated macros and tables. It does not repeat
+the grading with Math-Verify, the REML variance components or the teacher-forced
+negative log-likelihood; these are taken from the stored results.
 
 \bibliographystyle{plain}
 \bibliography{refs}
