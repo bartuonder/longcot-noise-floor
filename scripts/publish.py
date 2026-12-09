@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from eval.generate import Sampling
 from scripts.make_jobs import Run, run_matrix
 from scripts.tables import read_csv
 from src.common.files import atomic_write_text
@@ -96,6 +97,20 @@ def score_lines(summary: Sequence[Mapping[str, str]], model_id: str) -> list[str
     return lines
 
 
+def sampling_line(summary: Sequence[Mapping[str, str]], model_id: str) -> str:
+    sampling = Sampling()
+    row = next(
+        r
+        for r in summary
+        if r["model_id"] == model_id and r["eval_seed"] == "0" and r["benchmark"] == "math500"
+    )
+    return (
+        f"Sampled with temperature {sampling.temperature} and top-p {sampling.top_p}, at most "
+        f"{sampling.max_new_tokens:,} new tokens. {100 * float(row['unfinished_rate']):.1f}% of "
+        "the MATH-500 responses did not finish within that limit."
+    )
+
+
 def model_card(
     run: Run, meta: Mapping[str, Any], data: Mapping[str, Any], summary: Sequence[Mapping[str, str]]
 ) -> str:
@@ -141,6 +156,8 @@ def model_card(
         "",
         *score_lines(summary, run.run_id),
         "",
+        sampling_line(summary, run.run_id),
+        "",
         f"The generations are in [{DATASET}](https://huggingface.co/datasets/{DATASET}).",
         "",
         "## Licenses and links",
@@ -173,6 +190,13 @@ def dataset_card(model_ids: Sequence[str]) -> str:
                 "included: each row carries the question id of the pinned benchmark revision.",
                 "MATH-500 states no license on its card (the upstream MATH dataset is MIT),",
                 "`math-ai/amc23` states none and `math-ai/aime24` states Apache-2.0.",
+                "",
+                "Names: `dN-tM` is data subset N with training seed M, `-repeat` repeats a run",
+                "with the same settings, and a suffix such as `.fp8`, `.fp8kv` or `.awq` is the",
+                "quantized serving of that model (`.bf16` is the unquantized reference run on",
+                "the same pods). `.fp8kvcal` and `-recheck` were added after results were seen",
+                "(post-hoc). `lr-pilot` holds the learning-rate pilot and re-evaluations of the",
+                "base model.",
                 "",
                 f"Models: {', '.join(f'`{m}`' for m in model_ids)}.",
                 "",
@@ -214,6 +238,8 @@ def stage_dataset(runs_root: Path, staging: Path) -> Path:
     model_ids = set()
     for meta_path in sorted(runs_root.glob("*/*/*/meta.json")):
         folder = meta_path.parent
+        if not any(folder.glob("*.jsonl")):  # a throughput benchmark, not an evaluation
+            continue
         out = target / "runs" / folder.relative_to(runs_root)
         model_ids.add(folder.name)
         meta = public_meta(meta_path)

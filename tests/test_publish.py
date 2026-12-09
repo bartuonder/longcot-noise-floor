@@ -92,6 +92,7 @@ def test_dry_run_stages_every_model_and_the_dataset(project, capsys):
     )
     assert "base_model: Qwen/Qwen2.5-0.5B-Instruct" in card
     assert "Do not use" in card and "| math500 | 4 |" in card
+    assert "at most 16,384 new tokens" in card and "did not finish within that limit" in card
     dataset = project / "staging" / "longcot-noise-floor-generations"
     staged = [p.relative_to(dataset).as_posix() for p in dataset.rglob("*") if p.is_file()]
     assert "runs/full-d1-t1/generations/full-d1-t1/math500.jsonl" in staged
