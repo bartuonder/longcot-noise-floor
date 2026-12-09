@@ -1,7 +1,7 @@
-"""Write FP8 (W8A8, dynamic activations) or AWQ 4-bit copies of a model.
+"""Write FP8 (W8A8), AWQ 4-bit or calibrated FP8 KV cache copies of a model.
 
-Runs in the `quant` environment. AWQ is calibrated on training traces, which is
-a possible confounder of its effect and is therefore recorded next to the model.
+Runs in the `quant` environment. AWQ and the KV cache scales are calibrated on
+training traces, a possible confounder that is recorded next to the model.
 """
 
 import argparse
@@ -14,7 +14,16 @@ from src.common.files import atomic_write_text
 from src.common.meta import hardware
 from src.train.data import load_examples
 
-SCHEMES = {"fp8": "FP8_DYNAMIC", "awq": "W4A16_ASYM"}
+SCHEMES = {"fp8": "FP8_DYNAMIC", "awq": "W4A16_ASYM", "fp8kvcal": "FP8_KV_STATIC"}
+CALIBRATED = ("awq", "fp8kvcal")
+# Weights stay bf16; one static FP8 scale per layer for keys and one for values.
+KV_CACHE = {
+    "num_bits": 8,
+    "type": "float",
+    "strategy": "tensor",
+    "dynamic": False,
+    "symmetric": True,
+}
 CALIBRATION_SAMPLES = 256
 CALIBRATION_LENGTH = 2048
 
@@ -35,9 +44,22 @@ def recipe(scheme: str):
         from llmcompressor.modifiers.quantization import QuantizationModifier
 
         return QuantizationModifier(targets="Linear", scheme=SCHEMES[scheme], ignore=["lm_head"])
+    if scheme == "fp8kvcal":
+        from llmcompressor.modifiers.quantization import QuantizationModifier
+
+        return QuantizationModifier(kv_cache_scheme=KV_CACHE)
     from llmcompressor.modifiers.awq import AWQModifier
 
     return AWQModifier(targets="Linear", scheme=SCHEMES[scheme], ignore=["lm_head"])
+
+
+def kv_scales(model) -> dict[str, float]:
+    """The calibrated key and value scales of every attention layer."""
+    return {
+        name: float(value)
+        for name, value in model.state_dict().items()
+        if name.endswith(("self_attn.k_scale", "self_attn.v_scale"))
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -61,7 +83,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision)
     record = {"model": args.model, "scheme": SCHEMES[args.scheme], "hardware": hardware()}
     options = {}
-    if args.scheme == "awq":
+    if args.scheme in CALIBRATED:
         rows = calibration_ids(args.calibration, CALIBRATION_SAMPLES, CALIBRATION_LENGTH)
         options = {
             "dataset": Dataset.from_dict(
@@ -79,6 +101,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     # The head is not quantized, so it can stay tied to the embeddings. Untying (the
     # default) would add a full copy of them to the weights of every quantized model.
     oneshot(model=model, recipe=recipe(args.scheme), tie_word_embeddings=True, **options)
+    if args.scheme == "fp8kvcal":
+        record["kv_scales"] = kv_scales(model)
+        layers = model.config.num_hidden_layers
+        if len(record["kv_scales"]) != 2 * layers:
+            raise RuntimeError(f"{len(record['kv_scales'])} KV scales for {layers} layers")
     model.save_pretrained(args.out, save_compressed=True)
     tokenizer.save_pretrained(args.out)
     atomic_write_text(args.record, json.dumps(record, indent=2) + "\n")
