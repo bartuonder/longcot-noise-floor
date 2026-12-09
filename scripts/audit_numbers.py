@@ -788,6 +788,8 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
                         )
     check("QuantLongFloorLow", number(values["QuantLongFloorLow"]), min(floor))
     check("QuantLongFloorHigh", number(values["QuantLongFloorHigh"]), max(floor))
+    # The text calls the longest tercile a floor ("few points to lose"); the data must agree.
+    check("longest tercile of every bf16 model is below 15%", 1, float(max(floor) < 15), 0)
     for model, title in titles.items():
         gap = deltas[model, "fp8kvcal"] - deltas[model, "fp8kv"]
         check(f"KvCalMinusKv{title}", number(values[f"KvCalMinusKv{title}"]), gap)

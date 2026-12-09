@@ -63,10 +63,8 @@ rests only on the reversal condition: single pairs of runs reversed some compari
 adapters and between data subsets. A correct answer costs \CostRatioLow{} to \CostRatioHigh{}
 times the tokens of the base model. In this serving stack (vLLM \VllmVersion{} Triton
 path with our scale patch), quantization costs accuracy in some schemes, most with 4-bit AWQ;
-FP8 weights, and the FP8 key-value cache for the full model, show no detectable loss. The loss
-is not shown to be concentrated in long answers: the longest third of the questions has a
-bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so little can be
-lost there. System measurements are exploratory.
+FP8 weights, and the FP8 key-value cache for the full model, show no detectable loss. System
+measurements are exploratory.
 \end{abstract}
 
 \section{Introduction}
@@ -343,12 +341,15 @@ and full model. The calibrated runs were made on another pod than the uncalibrat
 and the same bf16 base model differs by \PodDiff{} points between two pods (the repeated
 base evaluation), which is of the size of these differences: the data do not separate an
 effect of calibration from the difference between pods. The long-minus-short interval is
-positive for all three calibrated rows, so RQ5b stays not supported.
+positive for all three calibrated rows, so RQ5b stays not supported; given the floor effect
+described next, it is untested rather than refuted.
 
 \paragraph{RQ5, floor effect and relative loss (post-hoc).} The longest tercile starts from
 a bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%
-(Table~\ref{tab:table_quantization_accuracy}), so it can lose few points and a difference in
-points between terciles is not a clean test of the hypothesis; we therefore also give the change
+(Table~\ref{tab:table_quantization_accuracy}), so it cannot lose more points than it has, and the
+test of RQ5b was weak from the start: a loss concentrated in long answers could hardly show
+up as a larger loss in points than in the shortest tercile. A difference in points between
+terciles is not a clean test of the hypothesis; we therefore also give the change
 of each tercile relative to its bf16 accuracy (Table~\ref{tab:table_quantization_terciles}).
 With 4-bit AWQ the base and LoRA models lose a share of the accuracy of the longest tercile of
 the same order as in the other terciles and the full model does not lose in the point estimate,
@@ -486,7 +487,9 @@ zero in \QuantPreLongWorse{} of \QuantPreVariants{} preregistered pairs of model
 (\QuantPostLongWorse{} of \QuantPostVariants{} post-hoc pairs), so the hypothesis of RQ5 is not
 supported in this setup. The longest tercile has little accuracy to lose after training
 (\QuantLongFloorLow{} to \QuantLongFloorHigh\% in bf16), so this measurement cannot say whether
-quantization hurts the long answers of a model that solves more of them.
+quantization hurts the long answers of a model that solves more of them. The result for RQ5b
+is therefore a weak test of the hypothesis, not evidence against it, and we do not draw a
+conclusion from it in the abstract.
 
 \paragraph{What we did not measure.} We studied supervised fine-tuning only; reinforcement
 learning, mixed or shorter traces and other training methods were not tried, nor other model
