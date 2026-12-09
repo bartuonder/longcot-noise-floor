@@ -57,3 +57,18 @@ def test_reversal_macros_are_ranges_over_the_subset_comparisons(tmp_path):
     assert (made["ReversalFullSubsetsLow"], made["ReversalFullSubsetsHigh"]) == ("0.00", "0.25")
     assert (made["ReversalLoraSubsetsLow"], made["ReversalLoraSubsetsHigh"]) == ("0.25", "0.50")
     assert tex.reversal_macros(tmp_path / "missing") == {}
+
+
+def test_validation_macros_find_the_largest_rise_and_the_epoch_after_it(tmp_path):
+    rows = ["run_id,step,loss"]
+    for method, drop, rise in (("full", 0.0, 0.06), ("lora", 0.0, 0.016)):
+        for run in (f"{method}-d1-t1", f"{method}-d2-t1", f"{method}-d1-t1-repeat"):
+            for step, loss in ((1000, 0.7), (2000, 0.63), (3000, 0.62 + drop), (4000, 0.62 + rise)):
+                rows.append(f"{run},{step},{loss}")
+    rows.append("lora-1.5b-d1-t1,4000,0.1")
+    (tmp_path / "validation.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    made = tex.validation_macros(tmp_path, epochs=4)
+    assert (made["ValidationRiseStep"], made["ValidationRiseEpoch"]) == ("3,000", "4")
+    assert (made["ValidationFullBefore"], made["ValidationFullEnd"]) == ("0.620", "0.680")
+    assert (made["ValidationLoraBefore"], made["ValidationLoraEnd"]) == ("0.620", "0.636")
+    assert tex.validation_macros(tmp_path / "missing", epochs=4) == {}

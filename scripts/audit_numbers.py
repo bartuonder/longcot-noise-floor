@@ -416,6 +416,29 @@ def audit_figures(models: dict[str, Evaluation], repo: Path) -> None:
             )
 
 
+def audit_validation(runs: Path, values: dict) -> None:
+    """Validation loss around the rise after the third epoch, from the raw training logs."""
+    curves = {"full": {}, "lora": {}}
+    for method in curves:
+        for d in (1, 2, 3):
+            for t in (1, 2):
+                path = runs / f"{method}-d{d}-t{t}" / "train" / "validation.csv"
+                for row in csv.DictReader(path.open(encoding="utf-8")):
+                    curves[method].setdefault(int(row["step"]), []).append(float(row["loss"]))
+    mean = {m: {s: float(np.mean(v)) for s, v in c.items()} for m, c in curves.items()}
+    steps = sorted(mean["full"])
+    rises = {a: mean["full"][b] - mean["full"][a] for a, b in zip(steps, steps[1:], strict=False)}
+    before = max(rises, key=rises.get)
+    check("ValidationRiseStep", number(values["ValidationRiseStep"]), before, 0)
+    check(
+        "ValidationRiseEpoch", number(values["ValidationRiseEpoch"]), before * 4 // steps[-1] + 1, 0
+    )
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        for when, step in (("Before", before), ("End", steps[-1])):
+            key = f"Validation{title}{when}"
+            check(key, number(values[key]), mean[method][step], 0.0006)
+
+
 def audit_learning(study: Study, models: dict[str, Evaluation], runs: Path, paper: Path) -> None:
     for row in table_rows(paper / "table_learning.tex"):
         run = row[0]
@@ -672,6 +695,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     models = audit_models(study, paper)
     audit_effects(study, models, values, paper)
     audit_figures(models, repo)
+    audit_validation(runs, values)
     audit_learning(study, models, runs, paper)
     audit_variance(study, models, paper)
     audit_quantization(study, paper, values)

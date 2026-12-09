@@ -85,6 +85,16 @@ def summary_rows(study: Study) -> list[dict[str, Any]]:
     return rows
 
 
+def validation_rows(root: Path, run_ids: Sequence[str]) -> list[dict[str, Any]]:
+    """Validation loss of every training run at every evaluation step."""
+    rows = []
+    for run_id in run_ids:
+        path = Path(root) / run_id / "train" / "validation.csv"
+        if path.exists():
+            rows += [{"run_id": run_id, **r} for r in read_csv(path)]
+    return rows
+
+
 def learning_rows(study: Study, training: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """How much each run learned, reported with RQ3: final losses and length shift.
 
@@ -186,6 +196,8 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
     training = [loading.training_summary(root / r) for r in study.matrix if (root / r).is_dir()]
     training = [t for t in training if t]
     write_csv(out / "training.csv", training)
+    if validation := validation_rows(root, list(study.matrix)):
+        write_csv(out / "validation.csv", validation)
     if learning := learning_rows(study, training):
         write_csv(out / "learning.csv", learning)
 

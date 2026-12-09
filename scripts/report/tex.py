@@ -486,6 +486,14 @@ def markdown_tables(path: Path) -> str:
 
 QUANT_MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
 QUANT_SCHEMES = {"fp8": "Weights", "fp8kv": "Kv", "fp8kvcal": "KvCal", "awq": "Awq"}
+VALIDATION_NAMES = (
+    "ValidationRiseStep",
+    "ValidationRiseEpoch",
+    "ValidationFullBefore",
+    "ValidationFullEnd",
+    "ValidationLoraBefore",
+    "ValidationLoraEnd",
+)
 REVERSAL_NAMES = (
     "ReversalLoraFull",
     "ReversalVsBaseFull",
@@ -499,6 +507,7 @@ REVERSAL_NAMES = (
 )
 DERIVED_NAMES = (
     *REVERSAL_NAMES,
+    *VALIDATION_NAMES,
     "BaseTokensPerCorrect",
     "TrainedTokensPerCorrectLow",
     "TrainedTokensPerCorrectHigh",
@@ -510,6 +519,35 @@ DERIVED_NAMES = (
     "QuantUndetermined",
     *(f"Quant{m}{s}" for m in QUANT_MODELS.values() for s in QUANT_SCHEMES.values()),
 )
+
+
+def validation_macros(analysis: Path, epochs: int) -> dict[str, str]:
+    """Validation loss around the largest rise of full fine-tuning, and at the end, by method.
+
+    Means over the six runs of each method. The step is the one before the largest rise
+    between two evaluations of the mean full curve; the epoch is the one that follows it.
+    """
+    curves: dict[str, dict[int, list[float]]] = {"full": {}, "lora": {}}
+    for r in _optional(analysis / "validation.csv"):
+        method, _, rest = r["run_id"].partition("-d")
+        if method in curves and "repeat" not in r["run_id"] and rest[:1].isdigit():
+            curves[method].setdefault(int(r["step"]), []).append(float(r["loss"]))
+    if not curves["full"] or not curves["lora"]:
+        return {}
+    mean = {m: {s: sum(v) / len(v) for s, v in c.items()} for m, c in curves.items()}
+    steps = sorted(mean["full"])
+    before = max(
+        steps[:-1], key=lambda s: mean["full"][steps[steps.index(s) + 1]] - mean["full"][s]
+    )
+    end = steps[-1]
+    return {
+        "ValidationRiseStep": f"{before:,}",
+        "ValidationRiseEpoch": str(before * epochs // end + 1),
+        "ValidationFullBefore": f"{mean['full'][before]:.3f}",
+        "ValidationFullEnd": f"{mean['full'][end]:.3f}",
+        "ValidationLoraBefore": f"{mean['lora'][before]:.3f}",
+        "ValidationLoraEnd": f"{mean['lora'][end]:.3f}",
+    }
 
 
 def reversal_macros(analysis: Path) -> dict[str, str]:
@@ -586,6 +624,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     values |= derived(analysis)
     values |= system.macros(Path(results))
     values |= settings(Path(docs).parent / "configs/train")
+    values |= validation_macros(analysis, int(values["Epochs"]))
     lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in sorted(values.items())]
     atomic_write_text(out / "numbers.tex", "\n".join(lines) + "\n")
     tables = {
