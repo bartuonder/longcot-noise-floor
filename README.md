@@ -2,6 +2,8 @@
 
 How much is seed noise, truncation, and adapter choice?
 
+Bartu Önder, independent researcher
+
 A preregistered, multi-seed replication of long chain-of-thought degradation in small
 instruction-tuned models (Luo et al., [arXiv:2506.07712](https://arxiv.org/abs/2506.07712)).
 Qwen2.5-0.5B-Instruct is fine-tuned on long reasoning traces from OpenR1-Math-220k, with full
@@ -49,12 +51,17 @@ python -m scripts.audit_numbers   # recompute the paper numbers from the raw fil
 On the CPU (no GPU needed): the data checks, all tests, the statistics and decision rules, the
 figures, the LaTeX tables and macros, the Overleaf zip and the number audit.
 `make reproduce-analysis` first downloads the released generations (the dataset repository
-below), then runs `make report`.
+below), then runs `make report`. It downloads about 6 GB and takes about 20 minutes.
 
 On rented GPUs only (RunPod; one A40 per training run and its evaluation): training,
 generation with vLLM, quantization and the system measurements. Job files are in `jobs/`;
 the launcher in `scripts/runpod/` makes a dry run unless told otherwise, because it spends
 money. Numbers measured on a local GPU never enter a result.
+
+## Compute
+
+All experiments ran on rented GPUs (RunPod). The total cost was about $92; the source is
+[`results/cost_ledger.csv`](results/cost_ledger.csv).
 
 ## Layout
 
@@ -76,6 +83,7 @@ money. Numbers measured on a local GPU never enter a result.
 
 ## Paper
 
+The paper is available as a PDF: [`paper/longcot-noise-floor-paper.pdf`](paper/longcot-noise-floor-paper.pdf).
 The source is in [`paper/`](paper). `make report` writes `paper-overleaf.zip`, which can be
 uploaded to Overleaf as it is. Every number in the text comes from a generated macro. The
 audit script recomputes them from the raw generations, training logs and system measurements;
@@ -105,4 +113,5 @@ See [CITATION.cff](CITATION.cff).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT, see [LICENSE](LICENSE). The models and the generated dataset are
+Apache-2.0, as stated on their Hugging Face cards.
