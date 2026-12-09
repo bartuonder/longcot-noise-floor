@@ -1,0 +1,120 @@
+run_id: short-lora-d1
+purpose: short chain-of-thought control, lora fine-tuning (post-hoc)
+gpu_type: NVIDIA A40
+estimated_hours: 2.0
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+- name: train-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.main
+  - --config
+  - configs/train/lora.yaml
+  - --out
+  - '{out}/train-t1'
+  - --set
+  - train_data={volume}/data/short_subset1.parquet
+  - validation_data={volume}/data/short_validation.parquet
+  - seed=1
+  - run_id=lora-short-d1-t1
+  - model=Qwen/Qwen2.5-0.5B-Instruct
+  - model_revision=7ae557604adf67be50417f59c2c2f167def9a775
+  progress:
+  - train-t1/metrics.csv
+- name: export-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{out}/train-t1'
+  - --out
+  - '{volume}/served/lora-short-d1-t1'
+  stall_minutes: 30.0
+- name: eval-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - '{volume}/served/lora-short-d1-t1'
+  - --model-id
+  - lora-short-d1-t1
+  - --out
+  - '{out}/generations'
+  - --base-seed
+  - '0'
+  - --benchmarks
+  - math500
+  - amc23
+  - aime24
+  progress:
+  - generations/lora-short-d1-t1/math500.raw.jsonl
+  - generations/lora-short-d1-t1/amc23.raw.jsonl
+  - generations/lora-short-d1-t1/aime24.raw.jsonl
+  stall_minutes: 20.0
+- name: train-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.main
+  - --config
+  - configs/train/lora.yaml
+  - --out
+  - '{out}/train-t2'
+  - --set
+  - train_data={volume}/data/short_subset1.parquet
+  - validation_data={volume}/data/short_validation.parquet
+  - seed=2
+  - run_id=lora-short-d1-t2
+  - model=Qwen/Qwen2.5-0.5B-Instruct
+  - model_revision=7ae557604adf67be50417f59c2c2f167def9a775
+  progress:
+  - train-t2/metrics.csv
+- name: export-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{out}/train-t2'
+  - --out
+  - '{volume}/served/lora-short-d1-t2'
+  stall_minutes: 30.0
+- name: eval-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.main
+  - --model
+  - '{volume}/served/lora-short-d1-t2'
+  - --model-id
+  - lora-short-d1-t2
+  - --out
+  - '{out}/generations'
+  - --base-seed
+  - '0'
+  - --benchmarks
+  - math500
+  - amc23
+  - aime24
+  progress:
+  - generations/lora-short-d1-t2/math500.raw.jsonl
+  - generations/lora-short-d1-t2/amc23.raw.jsonl
+  - generations/lora-short-d1-t2/aime24.raw.jsonl
+  stall_minutes: 20.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0

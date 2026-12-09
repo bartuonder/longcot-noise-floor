@@ -1,0 +1,198 @@
+run_id: extend-32k-full
+purpose: 32,768-token continuation of unfinished MATH-500 responses, full (post-hoc)
+gpu_type: NVIDIA A40
+estimated_hours: 4.5
+stages:
+- name: fetch-base-0.5b
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - base-eval
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-base-0.5b
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --model-id
+  - base-0.5b
+  - --source
+  - '{volume}/inputs/base-eval/generations/base-0.5b/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/base-0.5b/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d1-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d1-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d1-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d1-t1/model'
+  - --model-id
+  - full-d1-t1
+  - --source
+  - '{volume}/inputs/full-d1-t1/generations/full-d1-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d1-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d1-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d1-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d1-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d1-t2/model'
+  - --model-id
+  - full-d1-t2
+  - --source
+  - '{volume}/inputs/full-d1-t2/generations/full-d1-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d1-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d2-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d2-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d2-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d2-t1/model'
+  - --model-id
+  - full-d2-t1
+  - --source
+  - '{volume}/inputs/full-d2-t1/generations/full-d2-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d2-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d2-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d2-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d2-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d2-t2/model'
+  - --model-id
+  - full-d2-t2
+  - --source
+  - '{volume}/inputs/full-d2-t2/generations/full-d2-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d2-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d3-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d3-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d3-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d3-t1/model'
+  - --model-id
+  - full-d3-t1
+  - --source
+  - '{volume}/inputs/full-d3-t1/generations/full-d3-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d3-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-full-d3-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d3-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d3-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d3-t2/model'
+  - --model-id
+  - full-d3-t2
+  - --source
+  - '{volume}/inputs/full-d3-t2/generations/full-d3-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d3-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
+persistent_gb: 60

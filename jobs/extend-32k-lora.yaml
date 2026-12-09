@@ -1,0 +1,230 @@
+run_id: extend-32k-lora
+purpose: 32,768-token continuation of unfinished MATH-500 responses, lora (post-hoc)
+gpu_type: NVIDIA A40
+estimated_hours: 4.2
+stages:
+- name: fetch-lora-d1-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d1-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d1-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d1-t1/train'
+  - --out
+  - '{volume}/served/lora-d1-t1'
+  stall_minutes: 30.0
+- name: extend-lora-d1-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --model-id
+  - lora-d1-t1
+  - --source
+  - '{volume}/inputs/lora-d1-t1/generations/lora-d1-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d1-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-lora-d1-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d1-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d1-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d1-t2/train'
+  - --out
+  - '{volume}/served/lora-d1-t2'
+  stall_minutes: 30.0
+- name: extend-lora-d1-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d1-t2'
+  - --model-id
+  - lora-d1-t2
+  - --source
+  - '{volume}/inputs/lora-d1-t2/generations/lora-d1-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d1-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-lora-d2-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d2-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d2-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d2-t1/train'
+  - --out
+  - '{volume}/served/lora-d2-t1'
+  stall_minutes: 30.0
+- name: extend-lora-d2-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d2-t1'
+  - --model-id
+  - lora-d2-t1
+  - --source
+  - '{volume}/inputs/lora-d2-t1/generations/lora-d2-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d2-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-lora-d2-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d2-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d2-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d2-t2/train'
+  - --out
+  - '{volume}/served/lora-d2-t2'
+  stall_minutes: 30.0
+- name: extend-lora-d2-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d2-t2'
+  - --model-id
+  - lora-d2-t2
+  - --source
+  - '{volume}/inputs/lora-d2-t2/generations/lora-d2-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d2-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-lora-d3-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d3-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d3-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d3-t1/train'
+  - --out
+  - '{volume}/served/lora-d3-t1'
+  stall_minutes: 30.0
+- name: extend-lora-d3-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d3-t1'
+  - --model-id
+  - lora-d3-t1
+  - --source
+  - '{volume}/inputs/lora-d3-t1/generations/lora-d3-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d3-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: fetch-lora-d3-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d3-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d3-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d3-t2/train'
+  - --out
+  - '{volume}/served/lora-d3-t2'
+  stall_minutes: 30.0
+- name: extend-lora-d3-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d3-t2'
+  - --model-id
+  - lora-d3-t2
+  - --source
+  - '{volume}/inputs/lora-d3-t2/generations/lora-d3-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d3-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
+persistent_gb: 60
