@@ -60,7 +60,7 @@ kernels~\cite{hsu2024liger}. Base model scores are checked against the Qwen2.5
 report~\cite{qwen2025report}.
 
 \section{Method}
-\paragraph{Data.} Training traces come from OpenR1-Math-220k. A trace is eligible if its
+\paragraph{Data.} Training traces come from OpenR1-Math-220k~\cite{openr1math220k}. A trace is eligible if its
 answer was verified, its reasoning is complete and closed, and it did not stop for length.
 One trace is drawn per problem (\EligibleProblems{} eligible problems).
 \ContaminatedProblems{} problems matching a benchmark question are removed before sampling,
@@ -69,17 +69,20 @@ and examples longer than \MaxLength{} tokens are dropped (\TooLongExamples{} of 
 a separate validation set of \ValidationSize{}.
 
 \paragraph{Training.} The loss is the token-mean cross-entropy over assistant tokens of a
-global batch of \BatchSize{} examples, for \Epochs{} epochs with AdamW, a cosine schedule
+global batch of \BatchSize{} examples, for \Epochs{} epochs with AdamW~\cite{loshchilov2017adamw}, a cosine schedule~\cite{loshchilov2016sgdr}
 and \WarmupPercent\% warmup. Full fine-tuning uses learning rate \FullRate{} with fp32
-weights and bf16 computation. LoRA uses rank \LoraRank{}, alpha \LoraAlpha{} on all linear
+weights and bf16 computation. LoRA~\cite{hu2021lora} uses rank \LoraRank{}, alpha \LoraAlpha{} on all linear
 layers of the decoder, a frozen bf16 base and learning rate \LoraRate{}, chosen by
 validation loss. Each method is trained on every subset with two training seeds, and one
-cell is repeated with identical settings. One LoRA run uses Qwen2.5-1.5B-Instruct.
+cell is repeated with identical settings. The base model is Qwen2.5-0.5B-Instruct~\cite{qwen2025report}; one LoRA run uses
+Qwen2.5-1.5B-Instruct.
 
-\paragraph{Evaluation.} MATH-500 (avg@\SamplesMath{}) is the primary metric; AMC23 and
-AIME24 (avg@\SamplesOther{}) are descriptive. Sampling uses temperature \Temperature{},
-top-p \TopP{} and at most \NewTokens{} new tokens. Answers are graded with Math-Verify.
-Differences from base use a paired bootstrap over questions with \Resamples{} resamples.
+\paragraph{Evaluation.} MATH-500~\cite{lightman2023verify,hendrycks2021math,math500} (avg@\SamplesMath{}) is the
+primary metric; AMC23~\cite{amc23} and AIME24~\cite{aime24} (avg@\SamplesOther{}) are
+descriptive. Sampling uses temperature \Temperature{},
+top-p \TopP{} and at most \NewTokens{} new tokens. Answers are graded with
+Math-Verify~\cite{mathverify}. Differences from base use a paired bootstrap~\cite{efron1979bootstrap}
+over questions with \Resamples{} resamples.
 The smallest effect of interest is \SmallestEffect{} points.
 
 \paragraph{Evaluation noise.} Repeated evaluations of the same model differed more than
@@ -131,7 +134,10 @@ is not evidence of robustness.}
 \tableif{system_quantization.tex}{Quantized serving measurements. Rows marked post-hoc were
 added after the results were seen.}
 
-\paragraph{RQ5, quantization and length.} The hypothesis is that quantization costs long
+\paragraph{RQ5, quantization and length.} Models are served with
+vLLM~\cite{kwon2023vllm} in bf16, with FP8 weights~\cite{micikevicius2022fp8},
+with an FP8 key-value cache, and with 4-bit AWQ weights~\cite{lin2023awq}; the quantized
+variants are produced with LLM Compressor~\cite{llmcompressor}. The hypothesis is that quantization costs long
 answers more. It is supported for a variant only if the long-minus-short interval lies
 below zero; an interval that includes zero is below the noise floor of this measurement,
 and a positive one means the shortest tercile lost more points. Terciles are fixed by
@@ -155,10 +161,20 @@ base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
 
 \section{System measurements}
 Each table names the GPU type and pod of its rows; numbers from different GPU counts are
-not directly comparable.
+not directly comparable. The attention measurement compares the eager implementation,
+PyTorch's scaled dot-product attention and FlashAttention-2~\cite{dao2023flashattention2};
+the compile measurement uses \texttt{torch.compile}~\cite{ansel2024pytorch2}; the fused
+loss kernel is written in Triton~\cite{tillet2019triton}; and multi-GPU training is
+measured with PyTorch's distributed data parallel~\cite{li2020pytorchdistributed} and fully
+sharded data parallel~\cite{zhao2023fsdp}.
 \tableif{system_throughput.tex}{Training throughput, packing and micro-batch size.}
 \tableif{system_attention.tex}{Attention implementations.}
 \tableif{system_compile.tex}{Effect of torch.compile.}
+The profiler table lists where one training step of the full fine-tuning loop spends its
+time, in eager mode without compilation: the operators with the most self time on the GPU
+over three repeated steps, and their share of the self time of all operators.
+\tableif{system_profile_ops.tex}{Operators with the most GPU self time in three profiled
+training steps (eager mode).}
 \tableif{system_kernel.tex}{Fused linear and cross-entropy.}
 \tableif{system_distributed.tex}{Data-parallel and sharded training, with GPU
 peer-to-peer transfer disabled because it hung on that host.}
