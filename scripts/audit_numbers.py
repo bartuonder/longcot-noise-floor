@@ -599,6 +599,19 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
     check("SanityHigh", number(values["SanityHigh"]), high, 0)
     seeds = [study.get("base-0.5b", s).accuracy for s in range(4)]
     check("BaseSeedMean", number(values["BaseSeedMean"]), 100 * np.mean(seeds))
+    check("BaseSeedGap", number(values["BaseSeedGap"]), 100 * (np.mean(seeds) - seeds[0]))
+    # The reference evaluation (seed 0) is the only one that every trained model has.
+    only_seed_zero = all(
+        (m, 1, "math500") not in study.paths
+        for m in {k[0] for k in study.paths}
+        if m not in ("base-0.5b", "full-d1-t1")
+    )
+    check(
+        "evaluations with a second seed exist only for the two noise models",
+        1,
+        float(only_seed_zero),
+        0,
+    )
     check(
         "BaseRecheckAccuracy",
         number(values["BaseRecheckAccuracy"]),

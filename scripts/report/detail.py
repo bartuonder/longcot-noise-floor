@@ -32,6 +32,7 @@ NAMES = (
     "SanityHigh",
     "BaseLargeAccuracy",
     "BaseSeedMean",
+    "BaseSeedGap",
     "BaseRecheckAccuracy",
     "NgramSize",
     "JaccardThreshold",
@@ -142,6 +143,12 @@ def reference(analysis: Path) -> dict[str, str]:
     evaluations = [float(r["accuracy"]) for r in rows if r["model_id"] == "base-0.5b"]
     if evaluations:
         made["BaseSeedMean"] = tex.points(str(sum(evaluations) / len(evaluations)))
+        first = [
+            float(r["accuracy"])
+            for r in rows
+            if r["model_id"] == "base-0.5b" and r["eval_seed"] == "0"
+        ]
+        made["BaseSeedGap"] = tex.points(str(sum(evaluations) / len(evaluations) - first[0]))
     large = [r for r in rows if r["model_id"] == "base-1.5b" and r["eval_seed"] == "0"]
     if large:
         made["BaseLargeAccuracy"] = tex.points(large[0]["accuracy"])

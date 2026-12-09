@@ -167,7 +167,10 @@ report is not ours, and its sampling and prompt may differ. Our base accuracies 
 \BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. The post-hoc repeat of the bf16 base run on another
 pod (Table~\ref{tab:system_quantization}) gives \BaseRecheckAccuracy\%; it is a separate
 measurement, on another GPU type and not one of the \BaseReplicates{} evaluations, so its
-agreement with the mean is a coincidence. Our 1.5B value is \ReportLargeRelation{} the value
+agreement with the mean is a coincidence. Every comparison uses the evaluation with sampling seed zero as the
+base reference, because it is the only evaluation that every model has; the other base
+evaluations serve the noise estimate, and with their mean as reference every loss would be
+\BaseSeedGap{} points larger. Our 1.5B value is \ReportLargeRelation{} the value
 of the report, but it was measured with our own protocol (avg@\SamplesMath{}, at most
 \NewTokens{} new tokens), so the agreement does not verify either measurement. The preregistration states a sanity
 band of \SanityLow{} to \SanityHigh{} points for the accuracy of the 0.5B base model. The band
