@@ -25,11 +25,11 @@ Qwen2.5-0.5B-Instruct on MATH-500, base accuracy 30.8%. Differences are in perce
 | Question | Verdict | Key numbers |
 | --- | --- | --- |
 | RQ1 degradation | supported | full -16.9 [-17.7, -16.0] points, LoRA -17.5 [-18.4, -16.6] points |
-| RQ2 run-to-run variation | partly | spread over noise: full 0.70 [0.29, 1.86], LoRA 0.74 [0.30, 1.94]; share of reversed pairs, LoRA against full: 0.33 |
+| RQ2 run-to-run variation | partly | ratio of run-to-run spread to evaluation noise: full 0.70 [0.29, 1.86], LoRA 0.74 [0.30, 1.94]; share of reversed pairs, LoRA against full: 0.33 |
 | RQ3 LoRA against full | not supported | LoRA minus full -0.6 [-1.7, +0.5] points |
-| RQ4 truncation | truncation-dominated | truncation share of the loss 1.52 [1.30, 1.80] |
+| RQ4 truncation | truncation-dominated | truncation share of the loss 1.52 [1.30, 1.80] (an accounting of where the wrong answers fall, not a test of longer budgets) |
 | RQ5 cost per correct answer | 15 of 15 runs costlier than base | 11.9 to 18.1 times the base model |
-| RQ5 quantization and length | supported for 0 of 12 variants | 4-bit AWQ, base model: -15.9 [-18.3, -13.7] points |
+| RQ5 quantization and length | supported for 0 of 9 preregistered variants (and 0 of 3 post-hoc) | 4-bit AWQ, base model: -15.9 [-18.3, -13.7] points |
 | RQ6 1.5B (one run) | appears, smaller | -12.6 [-15.3, -9.8] points |
 
 Repeated evaluations of the same model differ by 1.2 points (standard deviation), against 0.6 expected from sampling alone.
