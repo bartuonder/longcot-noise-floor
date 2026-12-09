@@ -148,3 +148,16 @@ Source: <https://arxiv.org/pdf/2506.07712v2>, fetched and read again on 2026-12-
 | Written, protocol | Generation capped at 16,384 tokens, temperature 0.6, top-p 0.95, k = 8 for AIME24 and AMC23 and 4 for MATH500. SFT with LLaMA-Factory; evaluation with the Qwen2.5-Math repository and UltraEval. |
 | Plot readings above | The 220k plot reading of the mean of three benchmarks (12.9) does not agree with the written 11%, so the plot readings are not used in the paper. |
 
+## References added in v1.1 (2026-12-10)
+
+Checked on 2026-12-10 against the arXiv API (`export.arxiv.org/api/query?id_list=...`): title, authors, first submission date and abstract.
+
+| Key | arXiv | Title and first version | What the abstract says (used in Related work) |
+| --- | --- | --- | --- |
+| `biderman2024lora` | 2405.09673 | LoRA Learns Less and Forgets Less, 2024-05-15 | LoRA vs full fine-tuning on programming and mathematics; LoRA underperforms full fine-tuning in standard low-rank settings but better maintains the base model's performance outside the target domain. |
+| `bouthillier2021variance` | 2103.03098 | Accounting for Variance in Machine Learning Benchmarks, 2021-03-01 | Variance from data sampling, initialization and hyperparameter choice; recommendations for comparisons, several trials. |
+| `muennighoff2025s1` | 2501.19393 | s1: Simple Test-Time Scaling, 2025-01-31 | A small curated set of questions with reasoning traces, selected by difficulty, diversity and quality; Qwen2.5-32B-Instruct fine-tuned on it. |
+| `ye2025limo` | 2502.03387 | LIMO: Less is More for Reasoning, 2025-02-05 | Mathematical reasoning from few, strategically designed examples by supervised fine-tuning. |
+
+The arXiv comments state a venue for three of them (TMLR 2024 for Biderman et al., COLM 2025 for Ye et al., "submitted to MLSys 2021" for Bouthillier et al.). The venues were not confirmed in a second source, and an attempt to read DBLP failed, so the entries cite the arXiv preprints only. The model size of LIMO is not in its abstract and is not used in the text.
+

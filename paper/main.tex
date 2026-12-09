@@ -97,6 +97,20 @@ result~\cite{dodge2020finetuning}. The fused cross-entropy kernel measured in th
 compared with the Liger kernels~\cite{hsu2024liger}. Base model scores are compared with
 the Qwen2.5 report~\cite{qwen2025report} in the Method section.
 
+Small sets of curated reasoning traces have been reported to work in the other direction:
+fine-tuning a much larger model on a small curated set gave strong results on competition
+math~\cite{muennighoff2025s1,ye2025limo}. Those studies select their traces for difficulty,
+diversity and quality, and use larger models; our traces are drawn at random from the eligible
+ones, so our setting does not test their claim, and we cite them only to mark how the outcome
+may depend on model size and on the selection of the data. Biderman et al.~\cite{biderman2024lora}
+compare LoRA with full fine-tuning on code and mathematics and find that LoRA learns less and
+forgets less outside the target domain; RQ3 asks the corresponding question for long
+chain-of-thought data on the same benchmark, where the difference between the two methods is
+\LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}]. Bouthillier et
+al.~\cite{bouthillier2021variance} model data sampling, initialization and hyperparameter
+choice as sources of variance in benchmark comparisons and argue for several trials; RQ2 is a
+small version of that question, with six runs per method and a measured evaluation noise.
+
 \section{Method}
 \paragraph{Data.} Training traces come from OpenR1-Math-220k~\cite{openr1math220k}. A trace is eligible if its
 answer was verified, its reasoning is complete and closed, and it did not stop for length.
