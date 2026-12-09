@@ -13,7 +13,7 @@ from src.common.config import load_config
 
 REPO = Path(__file__).resolve().parents[1]
 QUANT = tuple(f"quant-{kind}" for kind in measurement_jobs.QUANT_MODELS)
-JOBS = ("measure-single", "measure-distributed", *QUANT)
+JOBS = ("measure-single", "measure-distributed", *QUANT, "quant-kvcal")
 QUANT_KINDS = tuple(measurement_jobs.QUANT_MODELS)
 VALUES = {"repo": "/r", "venvs": "/v", "volume": "/w", "out": "/w/out"}
 
@@ -24,6 +24,7 @@ def test_committed_job_files_match_the_generator(name):
     make = {
         "measure-single": measurement_jobs.bench_job,
         "measure-distributed": measurement_jobs.distributed_job,
+        "quant-kvcal": measurement_jobs.quant_kv_job,
         **{f"quant-{k}": partial(measurement_jobs.quant_job, kind=k) for k in QUANT_KINDS},
     }[name]
     assert job == make(job.gpu_type, job.estimated_hours)
@@ -62,3 +63,17 @@ def test_quantization_covers_three_models_in_four_schemes_one_model_per_pod():
     assert len(set(evaluations)) == 12
     assert "full-d1-t1.fp8kv" in evaluations and "base-0.5b.bf16" in evaluations
     assert len(quantized) == 6
+
+
+def test_calibrated_kv_job_evaluates_three_models_and_rechecks_the_base():
+    names = [s.name for s in measurement_jobs.quant_kv_job("G", 1).stages]
+    assert [n.removeprefix("eval-") for n in names if n.startswith("eval-")] == [
+        "base-0.5b.fp8kvcal",
+        "base-0.5b-recheck.bf16",
+        "lora-d1-t1.fp8kvcal",
+        "full-d1-t1.fp8kvcal",
+    ]
+    assert len([n for n in names if n.startswith("quantize-")]) == 3
+    assert max(names.index(n) for n in names if n.startswith("quantize-")) < names.index(
+        "eval-base-0.5b.fp8kvcal"
+    )

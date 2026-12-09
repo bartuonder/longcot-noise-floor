@@ -1,0 +1,181 @@
+run_id: quant-kvcal
+purpose: calibrated FP8 KV cache of base, lora and full (post-hoc)
+gpu_type: NVIDIA GeForce RTX 4090
+gpu_count: 1
+disk_gb: 60
+estimated_hours: 4.4
+environments:
+- train
+- vllm
+- quant
+needs_data: true
+stages:
+- name: check-data
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.check_data
+  - '{volume}/data'
+  progress: []
+  stall_minutes: 30.0
+- name: fetch
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d1-t1
+  - full-d1-t1
+  - --out
+  - '{volume}/inputs'
+  progress: []
+  stall_minutes: 30.0
+- name: export-lora
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d1-t1/train'
+  - --out
+  - '{volume}/served/lora-d1-t1'
+  progress: []
+  stall_minutes: 30.0
+- name: quantize-base-0.5b-fp8kvcal
+  command:
+  - '{venvs}/quant/bin/python'
+  - -m
+  - serve.quantize
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --scheme
+  - fp8kvcal
+  - --calibration
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{volume}/quant/base-0.5b-fp8kvcal'
+  - --record
+  - '{out}/quantization/base-0.5b-fp8kvcal.json'
+  progress: []
+  stall_minutes: 30.0
+- name: quantize-lora-d1-t1-fp8kvcal
+  command:
+  - '{venvs}/quant/bin/python'
+  - -m
+  - serve.quantize
+  - --model
+  - '{volume}/served/lora-d1-t1'
+  - --scheme
+  - fp8kvcal
+  - --calibration
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{volume}/quant/lora-d1-t1-fp8kvcal'
+  - --record
+  - '{out}/quantization/lora-d1-t1-fp8kvcal.json'
+  progress: []
+  stall_minutes: 30.0
+- name: quantize-full-d1-t1-fp8kvcal
+  command:
+  - '{venvs}/quant/bin/python'
+  - -m
+  - serve.quantize
+  - --model
+  - '{volume}/inputs/full-d1-t1/model'
+  - --scheme
+  - fp8kvcal
+  - --calibration
+  - '{volume}/data/subset1.parquet'
+  - --out
+  - '{volume}/quant/full-d1-t1-fp8kvcal'
+  - --record
+  - '{out}/quantization/full-d1-t1-fp8kvcal.json'
+  progress: []
+  stall_minutes: 30.0
+- name: eval-base-0.5b.fp8kvcal
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/quant/base-0.5b-fp8kvcal'
+  - --name
+  - base-0.5b
+  - --scheme
+  - fp8kvcal
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/base-0.5b.fp8kvcal/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-base-0.5b-recheck.bf16
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - Qwen/Qwen2.5-0.5B-Instruct
+  - --revision
+  - 7ae557604adf67be50417f59c2c2f167def9a775
+  - --name
+  - base-0.5b-recheck
+  - --scheme
+  - bf16
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/base-0.5b-recheck.bf16/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-lora-d1-t1.fp8kvcal
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/quant/lora-d1-t1-fp8kvcal'
+  - --name
+  - lora-d1-t1
+  - --scheme
+  - fp8kvcal
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/lora-d1-t1.fp8kvcal/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: eval-full-d1-t1.fp8kvcal
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - serve.evaluate
+  - --model
+  - '{volume}/quant/full-d1-t1-fp8kvcal'
+  - --name
+  - full-d1-t1
+  - --scheme
+  - fp8kvcal
+  - --validation
+  - '{volume}/data/validation.parquet'
+  - --out
+  - '{out}/generations'
+  progress:
+  - generations/full-d1-t1.fp8kvcal/math500.raw.jsonl
+  stall_minutes: 30.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  progress: []
+  stall_minutes: 30.0
+persistent_gb: 50
+after_upload: delete

@@ -190,10 +190,88 @@ def quant_job(gpu_type: str, hours: float, kind: str) -> Job:
     )
 
 
+def quant_kv_job(gpu_type: str, hours: float) -> Job:
+    """Post-hoc: the FP8 KV cache with calibrated scales, all three models on one pod.
+
+    The base bf16 evaluation is repeated to show how much a second pod changes it.
+    """
+    inputs = "{volume}/inputs"
+    base, pinned = BASE_MODELS[QUANT_MODELS["base"]]
+    lora, full = QUANT_MODELS["lora"], QUANT_MODELS["full"]
+    sources = {
+        QUANT_MODELS["base"]: (base, ["--revision", pinned]),
+        lora: (f"{{volume}}/served/{lora}", []),
+        full: (f"{inputs}/{full}/model", []),
+    }
+    export = ["-m", "src.train.export", "--run", f"{inputs}/{lora}/train"]
+    stages = [
+        check_data(),
+        stage("fetch", TRAIN_PYTHON, "-m", "serve.fetch", "--runs", lora, full, "--out", inputs),
+        stage("export-lora", TRAIN_PYTHON, *export, "--out", sources[lora][0]),
+    ]
+    for name, (model, extra) in sources.items():
+        stages.append(
+            stage(
+                f"quantize-{name}-fp8kvcal",
+                QUANT_PYTHON,
+                "-m",
+                "serve.quantize",
+                "--model",
+                model,
+                *extra,
+                "--scheme",
+                "fp8kvcal",
+                "--calibration",
+                f"{DATA}/subset1.parquet",
+                "--out",
+                f"{{volume}}/quant/{name}-fp8kvcal",
+                "--record",
+                f"{{out}}/quantization/{name}-fp8kvcal.json",
+            )
+        )
+
+    def evaluation(name: str, scheme: str, source: str, extra: Sequence[str]) -> Stage:
+        model_id = f"{name}.{scheme}"
+        return stage(
+            f"eval-{model_id}",
+            VLLM_PYTHON,
+            "-m",
+            "serve.evaluate",
+            "--model",
+            source,
+            *extra,
+            "--name",
+            name,
+            "--scheme",
+            scheme,
+            "--validation",
+            f"{DATA}/validation.parquet",
+            "--out",
+            "{out}/generations",
+            progress=[f"generations/{model_id}/math500.raw.jsonl"],
+        )
+
+    for name, (_, extra) in sources.items():
+        stages.append(evaluation(name, "fp8kvcal", f"{{volume}}/quant/{name}-fp8kvcal", []))
+        if name == QUANT_MODELS["base"]:
+            stages.append(evaluation(f"{name}-recheck", "bf16", base, extra))
+    return Job(
+        run_id="quant-kvcal",
+        purpose="calibrated FP8 KV cache of base, lora and full (post-hoc)",
+        gpu_type=gpu_type,
+        disk_gb=60,
+        estimated_hours=hours,
+        needs_data=True,
+        environments=["train", "vllm", "quant"],
+        stages=[*stages, checksum_stage()],
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     quant = {f"quant-{kind}": partial(quant_job, kind=kind) for kind in QUANT_MODELS}
     make = {"single": bench_job, "distributed": distributed_job, **quant}
+    make["quant-kvcal"] = quant_kv_job
     parser.add_argument("job", choices=list(make))
     parser.add_argument("--gpu-type", required=True)
     parser.add_argument("--hours", type=float, required=True)
