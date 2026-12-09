@@ -97,6 +97,13 @@ The FP8 KV cache is vLLM's `kv_cache_dtype="fp8"` with no scaling factor of our 
 engine warns that accuracy may drop without a proper one, so its result describes this
 setting and not FP8 caches in general.
 
+`fp8kvcal` (post-hoc) keeps bf16 weights and the FP8 cache and takes one key and one value
+scale per layer from llm-compressor, calibrated on the same traces as AWQ. vLLM 0.11.0 uses
+its Triton backend for an FP8 cache on this card: it divides by the scales when writing but,
+with an FP8 query, does not multiply them back when reading. `serve/kv_scales.py` multiplies
+the softmax factor by the key scale and the attention output by the value scale. The query
+itself is still quantized to FP8 without a scale, in `fp8kv` and `fp8kvcal` alike.
+
 Every scheme runs with `gpu_memory_utilization` 0.85 and prefill steps of at most 2048
 tokens: with vLLM's defaults the prompt log probabilities of the next paragraph run out of
 memory on a 24 GiB card.
