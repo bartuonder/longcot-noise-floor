@@ -1,7 +1,7 @@
 run_id: short-full-d1
 purpose: short chain-of-thought control, full fine-tuning (post-hoc)
 gpu_type: NVIDIA A40
-estimated_hours: 1.8
+estimated_hours: 2.2
 needs_data: true
 stages:
 - name: check-data
