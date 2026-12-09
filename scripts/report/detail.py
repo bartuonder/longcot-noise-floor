@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from eval.decisions import SMALLEST_EFFECT
-from eval.reference import REPORTED_MATH, SANITY_BAND
+from eval.reference import LUO_REPORTED, REPORTED_MATH, SANITY_BAND
 from eval.stats import LEVEL
 from scripts.report import tex
 
@@ -95,6 +95,14 @@ NAMES = (
     "RelLossGap",
     "RelLossGapLow",
     "RelLossGapHigh",
+    "LuoBaseMean",
+    "LuoMeanAtFull",
+    "LuoEpochs",
+    "LuoBatchSize",
+    "LuoRate",
+    "ThreeBase",
+    "ThreeFull",
+    "ThreeLora",
     "AdapterExclusion",
     "FinAccBase",
     "FinAccFull",
@@ -403,6 +411,30 @@ def noise_sources(analysis: Path) -> dict[str, str]:
     return made
 
 
+def luo_comparison(analysis: Path) -> dict[str, str]:
+    """Numbers written in Luo et al., next to our mean accuracy over the three benchmarks."""
+    rate = f"{LUO_REPORTED['learning_rate']:.0e}".split("e")
+    made = {
+        "LuoBaseMean": one_decimal(LUO_REPORTED["base_mean"]).removesuffix(".0"),
+        "LuoMeanAtFull": one_decimal(LUO_REPORTED["mean_at_220k"]).removesuffix(".0"),
+        "LuoEpochs": str(LUO_REPORTED["epochs_8k"]),
+        "LuoBatchSize": str(LUO_REPORTED["batch_size_8k"]),
+        "LuoRate": f"\\ensuremath{{{rate[0]}\\times 10^{{{int(rate[1])}}}}}",
+    }
+    means: dict[str, dict[str, float]] = {}
+    for r in tex._optional(analysis / "summary.csv"):
+        if r["eval_seed"] == "0" and r["model_id"].count("1.5b") == 0:
+            means.setdefault(r["model_id"], {})[r["benchmark"]] = float(r["accuracy"])
+    three = {m: np.mean(list(v.values())) for m, v in means.items() if len(v) == 3}
+    if "base-0.5b" in three:
+        made["ThreeBase"] = tex.points(str(three["base-0.5b"]))
+    for method in ("full", "lora"):
+        runs = [v for m, v in three.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
+        if runs:
+            made[f"Three{method.title()}"] = tex.points(str(np.mean(runs)))
+    return made
+
+
 def relative_loss(analysis: Path) -> dict[str, str]:
     """RQ6: change of accuracy relative to the base model of the same size (post-hoc)."""
     names = {
@@ -506,6 +538,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         noise_sources(analysis),
         adapter_exclusion(analysis),
         relative_loss(analysis),
+        luo_comparison(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),

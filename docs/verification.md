@@ -136,3 +136,15 @@ Source: the wheel of `liger-kernel` 0.6.2 from PyPI (sha256 `303b9bbf5c10f9289c3
 | Head gradient | `grad_weight += mm(grad_logits_chunk.t(), input_chunk).float()` inside the loop over chunks, so each chunk updates the whole weight gradient; the accumulator has the weight dtype unless `accum_dtype` is given. |
 | Comparison with the naive loss | Read from `results/system/kernel.csv` by `scripts.report.system.liger_versus_naive`, rebuilt independently in `scripts.audit_numbers`. |
 
+## Through the Valley, numbers written in the text (2026-12-10)
+
+Source: <https://arxiv.org/pdf/2506.07712v2>, fetched and read again on 2026-12-10, text and appendix tables only. Values are used only when they are written; none is read from a figure.
+
+| Item | Result |
+| --- | --- |
+| Written, Qwen2.5-0.5B-Instruct | Introduction: "Qwen2.5-0.5B and Gemma-3-1B fail to reach their original baselines, with final accuracies dropping from 14% to 11% and from 24% to 15%, respectively", after "full exposure to 220k training examples". The accuracy is the mean over AIME24, AMC23 and MATH500 (Figure 2 caption). |
+| Not written | A number for Qwen2.5-0.5B after 8k examples: it appears only in Figure 1 and in the per-benchmark figures of Appendix B.1, which have axis ticks and no table. TODO: not available as a written number. |
+| Written, 8k setting | Table 2: 4 epochs, batch size 8, learning rate 5e-5, AdamW, cosine schedule, warmup 0.05, maximum length 16384, bfloat16. These equal our full fine-tuning settings. |
+| Written, protocol | Generation capped at 16,384 tokens, temperature 0.6, top-p 0.95, k = 8 for AIME24 and AMC23 and 4 for MATH500. SFT with LLaMA-Factory; evaluation with the Qwen2.5-Math repository and UltraEval. |
+| Plot readings above | The 220k plot reading of the mean of three benchmarks (12.9) does not agree with the written 11%, so the plot readings are not used in the paper. |
+

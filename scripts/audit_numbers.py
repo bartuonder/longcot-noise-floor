@@ -969,6 +969,32 @@ def audit_relative_loss(study: Study, models: dict[str, Evaluation], values: dic
     check("RelLossGap interval above zero", 1, float(low > 0), 0)
 
 
+def audit_luo(study: Study, models: dict[str, Evaluation], values: dict, repo: Path) -> None:
+    """Numbers of Luo et al. as quoted, and our mean over the three benchmarks."""
+    text = (repo / "docs/verification.md").read_text(encoding="utf-8")
+    # The verification log quotes the sentence that states the two accuracies.
+    check("LuoBaseMean is quoted in the verification log", 1, float("from 14% to 11%" in text), 0)
+    check("LuoBaseMean", number(values["LuoBaseMean"]), 14, 0)
+    check("LuoMeanAtFull", number(values["LuoMeanAtFull"]), 11, 0)
+    for macro, ours in (
+        ("LuoEpochs", "Epochs"),
+        ("LuoBatchSize", "BatchSize"),
+        ("LuoRate", "FullRate"),
+    ):
+        # The text says that these settings are the same as ours.
+        check(f"{macro} equals our setting", 1, float(values[macro] == values[ours]), 0)
+
+    def three(model: str) -> float:
+        return float(np.mean([study.get(model, 0, bench).accuracy for bench in BENCHMARKS]))
+
+    check("ThreeBase", number(values["ThreeBase"]), 100 * three("base-0.5b"))
+    for method in ("full", "lora"):
+        runs = list(runs_of(models, method))
+        mean = np.mean([three(m) for m in runs])
+        check(f"Three{method.title()}", number(values[f"Three{method.title()}"]), 100 * mean)
+        check(f"Three{method.title()} runs", len(runs), 6, 0)
+
+
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
     """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
     kernel = csv_rows(repo / "results/system/kernel.csv")
@@ -1241,6 +1267,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_extra(study, models, repo, values)
     audit_noise_sources(study, models, values)
     audit_relative_loss(study, models, values)
+    audit_luo(study, models, values, repo)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]

@@ -409,3 +409,20 @@ def test_liger_versus_naive_reads_speed_and_memory_from_the_rows():
     assert "is never faster" not in text.split("; ")[1]
     assert "faster than the naive loss only at 2,000 tokens" in text
     assert text.count("less extra memory at every length") == 2
+
+
+def test_luo_comparison_quotes_written_numbers_and_means_three_benchmarks(tmp_path):
+    rows = [
+        {"model_id": m, "eval_seed": "0", "benchmark": b, "accuracy": a}
+        for m, values in (
+            ("base-0.5b", (0.3, 0.1, 0.02)),
+            ("full-d1-t1", (0.15, 0.06, 0.0)),
+            ("full-d1-t1-repeat", (0.9, 0.9, 0.9)),
+        )
+        for b, a in zip(("math500", "amc23", "aime24"), map(str, values), strict=True)
+    ]
+    write(tmp_path / "summary.csv", rows)
+    made = detail.luo_comparison(tmp_path)
+    assert made["LuoBaseMean"] == "14" and made["LuoMeanAtFull"] == "11"
+    assert made["LuoEpochs"] == "4" and made["LuoRate"] == "\\ensuremath{5\\times 10^{-5}}"
+    assert made["ThreeBase"] == "14.0" and made["ThreeFull"] == "7.0"
