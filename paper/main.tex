@@ -33,7 +33,12 @@ with several data subsets and training seeds, for full fine-tuning and LoRA, wit
 questions and decision rules fixed in advance. Verdicts of the preregistered rules:
 degradation, \VerdictOne{}; run-to-run variation above evaluation noise, \VerdictTwo{};
 LoRA degrading less, \VerdictThree{}; share of the loss due to truncation, \VerdictFour{}.
-This is a small replication study and proposes no new method.
+Against a base accuracy of \BaseAccuracy\% on MATH-500, full fine-tuning changes accuracy by
+\DeltaFull{} points on average and LoRA by \DeltaLora{}; the unfinished responses that
+appear after training account for a share \TruncationShare{} of the loss (a share above one
+means that their rise exceeds the loss). We also measure the serving cost of the
+models under quantization and the scaling of multi-GPU training, as exploratory system
+measurements. This is a small replication study and proposes no new method.
 \end{abstract}
 
 \section{Introduction}
@@ -172,6 +177,15 @@ another GPU type (post-hoc).}
 \item GPU computation is not deterministic and the repeat runs may land on other machines.
 \item Each data subset is trained with only one pair of seeds.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
+\item The quantization comparison uses one model per type (subset 1, seed 1), and most
+trained models answer few questions in the longest tercile, which limits what quantization can
+take from it.
+\item The calibrated FP8 cache, the repeated base evaluation and the peer-to-peer
+measurement were added after results were seen; they are marked post-hoc and exploratory.
+\item The FP8 cache with scales relies on a patch to the attention kernel of the serving
+library, and the query stays quantized without a scale.
+\item Multi-GPU scaling was measured on two GPU types with different interconnects, so the
+two tables are not comparable row by row.
 \end{itemize}
 
 \section{Reproducibility}
