@@ -354,7 +354,10 @@ def versions(root: Path) -> dict[str, str]:
 def noise_sources(analysis: Path) -> dict[str, str]:
     """Where the measured evaluation noise comes from, and the RQ2 ratio without the base model."""
     made = {}
-    for r in tex._optional(analysis / "noise_models.csv"):
+    models = tex._optional(analysis / "noise_models.csv")
+    if models:
+        made["NoisePooledDf"] = str(sum(int(r["df"]) for r in models))
+    for r in models:
         title = "Base" if r["model_id"].startswith("base") else "Trained"
         made[f"Noise{title}Evals"] = str(int(r["evaluations"]))
         made[f"Noise{title}Df"] = str(int(r["df"]))
@@ -363,7 +366,6 @@ def noise_sources(analysis: Path) -> dict[str, str]:
     for r in tex._optional(analysis / "noise_sensitivity.csv"):
         title = r["method"].title()
         if r["source"] == "pooled" and title == "Full":
-            made["NoisePooledDf"] = str(int(r["noise_df"]))
             made["NoiseLeastPooled"] = f"{float(r['least_detectable_ratio']):.1f}"
         if r["source"] == "trained":
             made[f"NoiseTrainedRatio{title}"] = f"{float(r['ratio']):.2f}"
