@@ -10,12 +10,13 @@
 
 % Every number below comes from generated files; see scripts/report/.
 \input{generated/numbers.tex}
-\newcommand{\figureif}[2]{\IfFileExists{generated/#1}{%
-  \begin{figure}[!htbp]\centering\includegraphics[width=0.75\linewidth]{generated/#1}%
-  \caption{#2}\label{fig:#1}\end{figure}}{}}
+\newcommand{\figureif}[3][!htbp]{\IfFileExists{generated/#2}{%
+  \begin{figure}[#1]\centering\includegraphics[width=0.75\linewidth]{generated/#2}%
+  \caption{#3}\label{fig:#2}\end{figure}}{}}
 \usepackage[export]{adjustbox}
 \usepackage{tabularx}
 \usepackage{makecell}
+\usepackage{needspace}
 \usepackage{xfp}
 \usepackage[section]{placeins}% a FloatBarrier before every \section
 \setcounter{topnumber}{3}\renewcommand{\topfraction}{0.85}\renewcommand{\textfraction}{0.1}
@@ -31,12 +32,12 @@
   \typeout{TABLE #1 scale=\tabscale}%
   \ifdim\tabscale pt<0.85pt\PackageWarning{tableif}{Table #1 is scaled to \tabscale}\fi}
 % A table is generated/#1.tex; its note, if any, is generated/#1-note.tex.
-\newcommand{\tableif}[2]{\IfFileExists{generated/#1.tex}{%
-  \begin{table}[!htbp]\centering\small\setlength{\tabcolsep}{4pt}
-  \savebox{\tablebox}{\input{generated/#1.tex}}\tablescale{#1}%
+\newcommand{\tableif}[3][!htbp]{\IfFileExists{generated/#2.tex}{%
+  \begin{table}[#1]\centering\small\setlength{\tabcolsep}{4pt}
+  \savebox{\tablebox}{\input{generated/#2.tex}}\tablescale{#2}%
   \adjustbox{max width=\linewidth}{\usebox{\tablebox}}%
-  \IfFileExists{generated/#1-note.tex}{\par\smallskip{\footnotesize\input{generated/#1-note.tex}\par}}{}%
-  \caption{#2}\label{tab:#1}\end{table}}{}}
+  \IfFileExists{generated/#2-note.tex}{\par\smallskip{\footnotesize\input{generated/#2-note.tex}\par}}{}%
+  \caption{#3}\label{tab:#2}\end{table}}{}}
 
 \title{Long Chain-of-Thought Degradation in Small Models:\\
 How Much Is Seed Noise, Truncation, and Adapter Choice?}
@@ -48,34 +49,31 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 
 \begin{abstract}
 Fine-tuning small instruction-tuned models on long chain-of-thought traces has been
-reported to lower their math accuracy. We replicate this setting on Qwen2.5-0.5B-Instruct
-with several data subsets and training seeds, for full fine-tuning and LoRA, with the
-questions and decision rules fixed in advance. Verdicts of the preregistered rules:
-degradation, \VerdictOne{}; LoRA degrading less, \VerdictThree{}; share of the loss due to
-truncation, \VerdictFour{} (preregistered rule). Run-to-run variation could not be
-distinguished from evaluation noise: the ratio of the standard deviation between runs to
-the noise is \SigmaRatioFull{} [\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for full
-fine-tuning and \SigmaRatioLora{} [\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for LoRA.
-The verdict \VerdictTwo{} comes from the other condition of the rule: single pairs of runs
-reversed some comparisons between adapters and between data subsets.
-Against a base accuracy of \BaseAccuracy\% on MATH-500, full fine-tuning changes accuracy by
-\DeltaFull{} points on average and LoRA by \DeltaLora{}; the unfinished responses that
-appear after training account for a share \TruncationShare{} of the loss (a share above one
-means that their rise exceeds the loss). This is an accounting of where the wrong answers
-fall; it does not show that a longer budget would restore the accuracy. A correct answer
-costs between \CostRatioLow{} and \CostRatioHigh{} times as many tokens as with the base
-model. Quantization costs accuracy in some schemes, most with 4-bit AWQ, but the data do not
-show that the loss is concentrated in long answers; the longest third of the questions has a
-bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so little can be lost
-there. We also measure the serving cost of the models under quantization and the scaling of
-multi-GPU training, as exploratory system measurements. This is a small replication study and
-proposes no new method.
+reported to lower their math accuracy. We replicate it on Qwen2.5-0.5B-Instruct with several
+data subsets and seeds, for full fine-tuning and LoRA, under decision rules fixed in advance.
+Verdicts: degradation, \VerdictOne{}; LoRA degrading less, \VerdictThree{}; share of the loss
+due to truncation, \VerdictFour{} (preregistered rule). Against a base accuracy of
+\BaseAccuracy\% on MATH-500, full fine-tuning changes accuracy by \DeltaFull{} points and LoRA
+by \DeltaLora{}. The unfinished responses that appear after training account for a share
+\TruncationShare{} of the loss; this accounts for where the wrong answers fall and does not
+show that a longer budget would restore the accuracy. Run-to-run variation could not be
+distinguished from evaluation noise (ratio of standard deviations \SigmaRatioFull{}
+[\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for full fine-tuning, \SigmaRatioLora{}
+[\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for LoRA). The RQ2 verdict ``\VerdictTwo{}''
+rests only on the reversal condition: single pairs of runs reversed some comparisons between
+adapters and between data subsets. A correct answer costs \CostRatioLow{} to \CostRatioHigh{}
+times as many tokens as with the base model. Quantization costs accuracy, most with 4-bit AWQ,
+but the data do not show that the loss is concentrated in long answers; the longest third of
+the questions has a bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so
+little can be lost there. System measurements are exploratory; the study proposes no new
+method.
 \end{abstract}
 
 \section{Introduction}
 Luo et al.~\cite{luo2025valley} report that small models lose accuracy after supervised
 fine-tuning on a limited set of long reasoning traces, together with much longer responses.
-We found no repeated runs or variance estimates reported in that study. We ask: does the degradation appear again
+We found no repeated runs or variance estimates reported in that study (the arXiv version
+\LuoVersion{} of \LuoDate{}, which we read). We ask: does the degradation appear again
 (RQ1); is the variation between training runs larger than evaluation noise, and could a
 single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
 how much of the loss is explained by responses that do not finish (RQ4); what does a
@@ -147,7 +145,7 @@ amendment made before any trained model was evaluated, the noise used for RQ2 an
 variance components is the larger of the analytic value and the value measured from
 repeated evaluations.
 
-\paragraph{Decision rules.} Table~\ref{tab:table_rules}, at the start of the results, lists, for each question, the
+\paragraph{Decision rules.} Table~\ref{tab:table_rules} lists, for each question, the
 statistic, the decision rule and the verdict. The rules are quoted from the preregistration
 and were fixed before any trained model was evaluated; the thresholds are those of the
 preregistration, and the verdicts are computed from the results.
@@ -162,7 +160,9 @@ of \ReportedMathSmall{} for Qwen2.5-0.5B-Instruct and \ReportedMathLarge{} for
 Qwen2.5-1.5B-Instruct. We give them as context and not as a verification: the protocol of the
 report is not ours, and its sampling and prompt may differ. Our base accuracies on MATH-500 are
 \BaseAccuracy\% for the 0.5B model (the mean of \BaseReplicates{} evaluations is
-\BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. The preregistration states a sanity
+\BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. Our 1.5B value is \ReportLargeRelation{} the value
+of the report, but it was measured with our own protocol (avg@\SamplesMath{}, at most
+\NewTokens{} new tokens), so the agreement does not verify either measurement. The preregistration states a sanity
 band of \SanityLow{} to \SanityHigh{} points for the accuracy of the 0.5B base model. The band
 was added by an amendment after the first base evaluations were seen, so it is post-hoc
 (Appendix~\ref{app:dev}); the accuracy lies inside it.
@@ -182,13 +182,12 @@ between runs or between evaluations: for the first subset and seed it is
 \SingleLora{} [\SingleLoraLow{}, \SingleLoraHigh{}] for LoRA
 (Table~\ref{tab:table_runs} gives it for every run).
 Table~\ref{tab:table_runs} lists every run on MATH-500 and Figure~\ref{fig:delta.pdf} plots
-its difference from base; Table~\ref{tab:table_benchmarks} gives the other two benchmarks.
-\tableif{table_runs}{MATH-500 results per model. Acc.: accuracy. Change: difference from the
+its difference from base; Table~\ref{tab:table_benchmarks} in Appendix~\ref{app:system} gives the other two benchmarks.
+\tableif[!t]{table_runs}{MATH-500 results per model. Acc.: accuracy. Change: difference from the
 base model of the same size, in points, with a question-level bootstrap interval (CI).
 Tokens: mean response length. Unfin.: share of responses cut off at the token limit.
 Loop: share of responses that end in a repeated block of tokens.}
-\figureif{delta.pdf}{Accuracy minus base for every run.}
-\tableif{table_benchmarks}{Accuracy (\%) on all benchmarks.}
+\figureif[!t]{delta.pdf}{Accuracy minus base for every run.}
 
 \paragraph{RQ2, noise.} Verdict: \VerdictTwo{}. The ratio of run-to-run standard deviation
 to evaluation noise is \SigmaRatioFull{} [\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for
@@ -197,14 +196,17 @@ LoRA. Analytic and measured noise (points) are \AnalyticNoiseFull{} and
 \MeasuredNoiseFull{}. The standard deviation between the six runs is \SigmaRunFull{} points
 for full fine-tuning and \SigmaRunLora{} for LoRA, below the measured noise and above the
 analytic noise. The intervals of the ratio include one, so run-to-run variation could not be
-distinguished from evaluation noise. The verdict \VerdictTwo{} comes from the other
-condition of the rule: it is supported if the interval of the ratio lies above one for some
-type and some comparison has a reversal rate above zero, partly if only one of the two holds,
-and here only the reversal condition holds. Table~\ref{tab:table_variance} gives the variance
+distinguished from evaluation noise. The RQ2 verdict ``\VerdictTwo{}'' rests only on the
+reversal condition: the rule is supported if the interval of the ratio lies above one for
+some type and some comparison has a reversal rate above zero, and it is ``\VerdictTwo{}'' if
+only one of the two holds, which here is the reversal condition. Table~\ref{tab:table_variance} gives the variance
 components, which are descriptive with so few runs; the repeated runs differ by
 \NondetDiffFull{} and \NondetDiffLora{} points, less than evaluation noise alone predicts,
 so the estimate of nondeterminism is clipped to zero (unclipped: \NondetRawFull{} and
-\NondetRawLora{} points$^2$). A reversal is a pair of runs whose difference has the opposite
+\NondetRawLora{} points$^2$).
+
+\flushfloats
+\paragraph{RQ2, reversals.} A reversal is a pair of runs whose difference has the opposite
 sign to the difference of the group means, so a single pair of runs would have led to the
 opposite conclusion; Table~\ref{tab:table_reversal} gives the share of such pairs. Matching
 LoRA against full fine-tuning run by run, \ReversalLoraFull{} of the pairs reverse. Between
@@ -252,7 +254,6 @@ generation limit and says nothing about budgets above it.
 \figureif{outcomes.pdf}{How responses end.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
 
-\flushfloats
 \paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}. A correct MATH-500
 answer of the base model costs \BaseTokensPerCorrect{} generated tokens; for the trained 0.5B
 models it costs between \TrainedTokensPerCorrectLow{} and \TrainedTokensPerCorrectHigh{}.
@@ -308,30 +309,19 @@ positive for all three calibrated rows, so RQ5b stays not supported.
 
 \paragraph{RQ5, floor effect and relative loss (post-hoc).} The longest tercile starts from
 a bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%
-(Table~\ref{tab:table_quantization_accuracy}), so it can lose few points, and a difference in
-points between terciles is not a clean test of the hypothesis. We therefore divided the change
-in accuracy of each tercile by its bf16 accuracy
-(Table~\ref{tab:table_quantization_terciles}). With 4-bit AWQ the relative change of the base
-model is \QuantRelBaseAwqShort\%, \QuantRelBaseAwqMiddle\% and \QuantRelBaseAwqLong\% in
-the short, middle and long tercile, that of the LoRA model \QuantRelLoraAwqShort\%,
-\QuantRelLoraAwqMiddle\% and \QuantRelLoraAwqLong\%, and that of the full model
-\QuantRelFullAwqShort\%, \QuantRelFullAwqMiddle\% and \QuantRelFullAwqLong\%. With the FP8
-key-value cache it is \QuantRelBaseKvShort\%, \QuantRelBaseKvMiddle\% and
-\QuantRelBaseKvLong\% for the base model and \QuantRelLoraKvShort\%,
-\QuantRelLoraKvMiddle\% and \QuantRelLoraKvLong\% for LoRA. With AWQ, the longest tercile of
-the base and LoRA models loses a share of its accuracy of the same order as the other
-terciles, and that of the full model does not lose in the point estimate. With the FP8 cache the point estimates
-of the longest tercile are smaller losses than those of the shortest, with intervals that
-include zero. The longest tercile holds few correct answers and its intervals are wide, so we
-do not read a difference from this, and the verdict does not change. The teacher-forced loss does not
+(Table~\ref{tab:table_quantization_accuracy}), so it can lose few points and a difference in
+points between terciles is not a clean test of the hypothesis; we therefore also give the change
+of each tercile relative to its bf16 accuracy (Table~\ref{tab:table_quantization_terciles}).
+With 4-bit AWQ the base and LoRA models lose a share of the accuracy of the longest tercile of
+the same order as in the other terciles and the full model does not lose in the point estimate,
+but the longest tercile holds few correct answers and its intervals are wide, so we do not
+read a difference from this and the verdict does not change. The teacher-forced loss does not
 depend on how many answers are correct (Table~\ref{tab:table_nll}): for the base model the
-difference in loss between AWQ and bf16 grows with response position, from \NllAwqBaseFirst{}
-in the first bin to \NllAwqBaseLast{} in the last, a slope of \NllSlopeAwqBase{} per 1k
-tokens, while for the LoRA and full models it stays flat (slopes \NllSlopeAwqLora{} and
-\NllSlopeAwqFull{}; from \NllAwqLoraFirst{} to \NllAwqLoraLast{} and from
-\NllAwqFullFirst{} to \NllAwqFullLast{}). With the FP8 cache the slopes are
-\NllSlopeKvBase{} for the base model, \NllSlopeKvLora{} for LoRA and \NllSlopeKvFull{} for
-the full model. These are descriptive summaries of one model of each type.
+difference in loss between AWQ and bf16 grows with response position, with a slope of
+\NllSlopeAwqBase{} per 1k tokens, while for the LoRA and full models it stays flat (slopes
+\NllSlopeAwqLora{} and \NllSlopeAwqFull{}), and with the FP8 cache the slopes are
+\NllSlopeKvBase{}, \NllSlopeKvLora{} and \NllSlopeKvFull{} for the base, LoRA and full model; these are
+descriptive summaries of one model of each type.
 \tableif{table_quantization_accuracy}{Accuracy change of each quantized variant against bf16,
 in points, and bf16 accuracy of the shortest and longest length terciles.}
 \tableif{table_quantization_terciles}{Relative change in accuracy of each length tercile under
@@ -421,7 +411,7 @@ capacity of the quantized variants are in Table~\ref{tab:system_quantization_ser
 
 \section{Discussion}
 \paragraph{What we measured.} On Qwen2.5-0.5B-Instruct, fine-tuning on \SubsetSize{} long
-reasoning traces lowered MATH-500 accuracy from \BaseAccuracy\% by \DeltaFull{} points
+reasoning traces changed MATH-500 accuracy from \BaseAccuracy\% by \DeltaFull{} points
 [\DeltaFullLow{}, \DeltaFullHigh{}] for full fine-tuning and \DeltaLora{} points
 [\DeltaLoraLow{}, \DeltaLoraHigh{}] for LoRA, and all \RunsCounted{} full runs met the three
 conditions of the preregistered rule. The responses became much longer and a larger share
@@ -536,8 +526,11 @@ negative log-likelihood; these are taken from the stored results.
 \section{Deviations}\label{app:dev}
 \input{generated/deviations.tex}
 
-\section{System measurement tables}\label{app:system}
-Measured values of the system measurements, with the GPU type and pod in the note of each table.
+\needspace{5\baselineskip}
+\section{Additional results and system measurement tables}\label{app:system}
+Accuracy on all three benchmarks, then the measured values of the system measurements, with
+the GPU type and pod in the note of each table.
+\tableif{table_benchmarks}{Accuracy (\%) on all benchmarks.}
 \tableif{system_throughput}{Training throughput, packing and micro-batch size.}
 \tableif{system_compile}{Effect of \texttt{torch.compile} on packed batches.}
 \tableif{system_attention}{Attention implementations on one training step.}
