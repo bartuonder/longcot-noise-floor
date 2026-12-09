@@ -2,19 +2,59 @@
 
 How much is seed noise, truncation, and adapter choice?
 
-A controlled, multi-seed study of how long chain-of-thought fine-tuning affects
-small instruction-tuned language models.
+A preregistered, multi-seed replication of long chain-of-thought degradation in small
+instruction-tuned models (Luo et al., [arXiv:2506.07712](https://arxiv.org/abs/2506.07712)).
+Qwen2.5-0.5B-Instruct is fine-tuned on long reasoning traces from OpenR1-Math-220k, with full
+fine-tuning and with LoRA, on three data subsets and two training seeds each. The study asks
+how large the degradation is, whether run-to-run variation exceeds evaluation noise, whether
+LoRA degrades less than full fine-tuning, how much of the loss comes from responses that never
+finish, and what a correct answer costs, also under quantization. It also reports system
+measurements (attention, compilation, fused loss, multi-GPU scaling, serving). No new method
+is proposed.
 
-**Status:** in progress. No results are reported yet.
+## Results
 
-## Setup
+The table is filled from the same generated values as the paper by `make report`; nothing in
+it is typed by hand.
 
-Requires [uv](https://docs.astral.sh/uv/) and make. Local work is CPU-only.
+<!-- results:start -->
+Qwen2.5-0.5B-Instruct on MATH-500, base accuracy 30.8%. Differences are in percentage points; intervals are 95%.
+
+| Question | Verdict | Key numbers |
+| --- | --- | --- |
+| RQ1 degradation | supported | full -16.9 [-17.7, -16.0] points, LoRA -17.5 [-18.4, -16.6] points |
+| RQ2 run-to-run variation | partly | spread over noise: full 0.70 [0.29, 1.86], LoRA 0.74 [0.30, 1.94]; share of reversed pairs, LoRA against full: 0.33 |
+| RQ3 LoRA against full | not supported | LoRA minus full -0.6 [-1.7, +0.5] points |
+| RQ4 truncation | truncation-dominated | truncation share of the loss 1.52 [1.30, 1.80] |
+| RQ5 cost per correct answer | 15 of 15 runs costlier than base | 11.9 to 18.1 times the base model |
+| RQ5 quantization and length | supported for 0 of 12 variants | 4-bit AWQ, base model: -15.9 [-18.3, -13.7] points |
+| RQ6 1.5B (one run) | appears, smaller | -12.6 [-15.3, -9.8] points |
+
+Repeated evaluations of the same model differ by 1.2 points (standard deviation), against 0.6 expected from sampling alone.
+<!-- results:end -->
+
+Full discussion, tables and limitations are in the paper (`paper/`).
+
+## Reproduce
+
+Requires [uv](https://docs.astral.sh/uv/) and make.
 
 ```
-make setup
-make lint test
+make setup                 # CPU environment from requirements.lock
+make lint test             # CPU tests; tests marked gpu are skipped without CUDA
+make reproduce-analysis    # released generations -> analysis, figures, tables, paper zip
+python -m scripts.audit_numbers   # recompute the paper numbers from the raw files
 ```
+
+On the CPU (no GPU needed): the data checks, all tests, the statistics and decision rules, the
+figures, the LaTeX tables and macros, the Overleaf zip and the number audit.
+`make reproduce-analysis` first downloads the released generations (the dataset repository
+below), then runs `make report`.
+
+On rented GPUs only (RunPod; one A40 per training run and its evaluation): training,
+generation with vLLM, quantization and the system measurements. Job files are in `jobs/`;
+the launcher in `scripts/runpod/` makes a dry run unless told otherwise, because it spends
+money. Numbers measured on a local GPU never enter a result.
 
 ## Layout
 
@@ -24,14 +64,44 @@ make lint test
 - `eval/`: verifier, benchmarks, generation, metrics, statistics and decision rules
 - `bench/`, `src/kernels/`: training-side system measurements and the Triton kernel
 - `serve/`: KV cache, inference throughput and quantization measurements
-- `scripts/report/`, `paper/`: analysis tables, figures and the LaTeX report
-- `scripts/publish.py`: model cards and the guarded Hugging Face upload
+- `scripts/report/`: analysis tables, figures, LaTeX macros and tables, README table
+- `scripts/audit_numbers.py`: independent recomputation of the numbers in the paper
+- `scripts/publish.py`, `scripts/visibility.py`: model cards and the guarded Hugging Face upload
 - `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
-- `scripts/storage.py`: private result repository with checksum verification
 - `configs/`, `jobs/`: run configurations and pod job files
-- `results/data/`: id lists and statistics of the training subsets
+- `results/`: id lists of the subsets, analysis tables, system measurements, cost ledger
+- `paper/`: LaTeX source (`main.tex`, `refs.bib`); `paper/generated/` is built by `make report`
 - `docs/`: preregistration, verification notes, deviations, design and system measurements
-- `tests/`: CPU tests; tests marked `gpu` are skipped without CUDA
+- `tests/`: CPU tests
+
+## Paper
+
+The source is in [`paper/`](paper). `make report` writes `paper-overleaf.zip`, which can be
+uploaded to Overleaf as it is. Every number in the text comes from a generated macro. The
+audit script recomputes them from the raw generations, training logs and system measurements;
+it does not repeat the grading, the REML variance components or the teacher-forced NLL.
+
+## Preregistration
+
+The decision rules were fixed before any trained model was evaluated:
+[`docs/prereg.md`](docs/prereg.md). Git tags mark the states: `prereg-v1` (approved), the
+amendments `prereg-v1.1` to `prereg-v1.3`, and `train-v1` (the code used for training). Later
+additions are labelled post-hoc in [`docs/deviations.md`](docs/deviations.md).
+
+## Hugging Face
+
+All repositories are under [huggingface.co/Bartu0nder](https://huggingface.co/Bartu0nder):
+
+- dataset [`longcot-noise-floor-generations`](https://huggingface.co/datasets/Bartu0nder/longcot-noise-floor-generations):
+  every generation, training log and system measurement, with checksums
+- models `longcot-qwen2.5-0.5b-{full,lora}-d{1,2,3}-t{1,2}`, the repeats
+  `longcot-qwen2.5-0.5b-{full,lora}-d1-t1-repeat`, and `longcot-qwen2.5-1.5b-lora-d1-t1`
+  (`d` is the data subset, `t` the training seed). They are research outputs, not intended
+  for use beyond studying them: each scores below its base model on MATH-500.
+
+## Citation
+
+See [CITATION.cff](CITATION.cff).
 
 ## License
 
