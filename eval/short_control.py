@@ -1,13 +1,15 @@
-"""Short chain-of-thought control against the long-trace runs and the base model (post-hoc).
+"""Short-solution control against matched long traces and the base model (post-hoc).
 
-Per method and benchmark: the mean over the two seeds of the per-question accuracy of the
-short-solution runs, the long-trace runs of the same subset and seeds, and the base model,
-and their paired differences with the question-level bootstrap of the main analysis. The
-decision rule is the one written in the deviations before the runs.
+The comparisons and the decision rule are the ones written in the deviations (rewritten on
+2026-12-10 before any result of the short runs was seen). MATH-500, average of 4 samples,
+16,384 tokens, question-level paired bootstrap; the interval adds the run-to-run variance
+of the trained arms (fixed beforehand at 0.8 points) and, where the base model is the
+reference with its four evaluations, the standard error of their mean.
 """
 
 import argparse
 import csv
+import json
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,112 +17,126 @@ import numpy as np
 
 from eval import stats
 from eval.benchmarks import BENCHMARKS
-from eval.metrics import Row
+from eval.metrics import Row, is_finished
 from eval.runner import read_rows
 from eval.stats import Evaluation
 
-SEEDS = (1, 2)
-FIELDS = (
-    "method",
-    "benchmark",
-    "comparison",
-    "mean",
-    "low",
-    "high",
-    "short",
-    "other",
-    "short_unfinished",
-    "other_unfinished",
-    "short_tokens",
-    "other_tokens",
+BENCHMARK = "math500"
+RUN_SD = 0.008  # standard deviation of the six main Full runs, in accuracy (0.8 points)
+THRESHOLD = 0.02  # smallest effect of interest, in accuracy (2 points)
+Z = 1.96
+
+BASE_FILES = (
+    "base-eval/generations/base-0.5b",
+    "base-eval/replicate-1/base-0.5b",
+    "lr-pilot/replicate-2/base-0.5b",
+    "lr-pilot/replicate-3/base-0.5b",
 )
 
 
-def evaluation(path: Path, benchmark: str) -> tuple[Evaluation, list[Row]]:
+def load(path: Path) -> tuple[Evaluation, list[Row]]:
     rows = read_rows(path)
-    size = BENCHMARKS[benchmark].size
+    size = BENCHMARKS[BENCHMARK].size
     if len({r["question_id"] for r in rows}) != size:
-        raise ValueError(f"{path}: not every question of {benchmark}")
+        raise ValueError(f"{path}: not every question of {BENCHMARK}")
     return Evaluation.from_rows(rows, len(rows) // size), rows
 
 
-def seed_mean(items: Sequence[Evaluation], value) -> np.ndarray:
-    return np.mean([value(e) for e in items], axis=0)
-
-
-def verdict(short_long: stats.Interval, short_base: stats.Interval) -> str:
-    """The rule fixed in the deviations before the runs."""
-    if short_long.low > 0:
-        return "follows_long_traces" if short_base.high >= 0 else "partly"
-    return "not_attributable_to_trace_length"
-
-
-def compare(runs_dir: Path, short_dir: Path, method: str, benchmark: str) -> list[dict]:
-    def path(folder: Path, run_id: str) -> Path:
-        return folder / "generations" / run_id / f"{benchmark}.jsonl"
-
-    job = short_dir / f"short-{method}-d1"
-    short = [evaluation(path(job, f"{method}-short-d1-t{s}"), benchmark)[0] for s in SEEDS]
-    long = [
-        evaluation(path(runs_dir / f"{method}-d1-t{s}", f"{method}-d1-t{s}"), benchmark)[0]
-        for s in SEEDS
-    ]
-    base = evaluation(path_base(runs_dir, benchmark), benchmark)[0]
-    stats.check_same_questions(*short, *long, base)
-    first, second = seed_mean(short, lambda e: e.accuracy), seed_mean(long, lambda e: e.accuracy)
-    pairs = {
-        "short_minus_long": stats.paired_difference(first, second),
-        "short_minus_base": stats.paired_difference(first, base.accuracy),
-        "long_minus_base": stats.paired_difference(second, base.accuracy),
+def arm_summary(rows_by_run: Sequence[list[Row]]) -> dict[str, float]:
+    """Accuracy over all responses, accuracy among finished ones and the share cut off."""
+    rows = [r for run in rows_by_run for r in run]
+    finished = [r for r in rows if is_finished(r)]
+    return {
+        "accuracy": float(np.mean([r["grade"] == "correct" for r in rows])),
+        "finished_accuracy": float(np.mean([r["grade"] == "correct" for r in finished])),
+        "cut_off_share": 1 - len(finished) / len(rows),
+        "mean_tokens": float(np.mean([r["num_tokens"] for r in rows])),
     }
-    rows = []
-    for name, interval in pairs.items():
-        left, right = name.split("_minus_")
-        group = {"short": short, "long": long, "base": [base]}
-        rows.append(
-            {
-                "method": method,
-                "benchmark": benchmark,
-                "comparison": name,
-                "mean": interval.mean,
-                "low": interval.low,
-                "high": interval.high,
-                "short": float(seed_mean(group[left], lambda e: e.accuracy).mean()),
-                "other": float(seed_mean(group[right], lambda e: e.accuracy).mean()),
-                "short_unfinished": float(seed_mean(group[left], lambda e: e.unfinished).mean()),
-                "other_unfinished": float(seed_mean(group[right], lambda e: e.unfinished).mean()),
-                "short_tokens": float(np.mean([e.mean_tokens for e in group[left]])),
-                "other_tokens": float(np.mean([e.mean_tokens for e in group[right]])),
-            }
-        )
-    return rows
 
 
-def path_base(runs_dir: Path, benchmark: str) -> Path:
-    return runs_dir / "base-eval" / "generations" / "base-0.5b" / f"{benchmark}.jsonl"
+def difference(
+    first: np.ndarray, second: np.ndarray, runs: Sequence[int], base_se: float = 0.0
+) -> dict[str, float]:
+    """Mean difference with the interval of the preregistered-style variance sum."""
+    diff = first - second
+    draws = diff[stats.resample_indices(len(diff))].mean(axis=1)
+    se = float(np.sqrt(draws.std(ddof=1) ** 2 + RUN_SD**2 * sum(1 / n for n in runs) + base_se**2))
+    mean = float(diff.mean())
+    return {"mean": mean, "se": se, "low": mean - Z * se, "high": mean + Z * se}
+
+
+def decide(i: dict[str, float], ii: dict[str, float]) -> str:
+    """The rule of the deviations; every other outcome is undecided."""
+    if i["high"] < -THRESHOLD and ii["low"] > THRESHOLD:
+        return "mixed"
+    if ii["low"] > THRESHOLD and i["low"] > -THRESHOLD:
+        return "traces_and_style"
+    if i["high"] < -THRESHOLD and ii["high"] < THRESHOLD:
+        return "general_sft"
+    return "undecided"
+
+
+def analyse(runs_dir: Path, short_dir: Path, longmatch_dir: Path) -> dict:
+    job = short_dir / "short-full-d1"
+    short = [
+        load(job / "generations" / f"full-short-d1-t{s}" / f"{BENCHMARK}.jsonl") for s in (1, 2)
+    ]
+    long = load(longmatch_dir / "generations" / "full-longmatch-d1-t1" / f"{BENCHMARK}.jsonl")
+    original = load(runs_dir / "full-d1-t1/generations/full-d1-t1" / f"{BENCHMARK}.jsonl")
+    base = [load(runs_dir / folder / f"{BENCHMARK}.jsonl") for folder in BASE_FILES]
+    stats.check_same_questions(*(e for e, _ in [*short, long, original, *base]))
+    short_mean = np.mean([e.accuracy for e, _ in short], axis=0)
+    base_mean = np.mean([e.accuracy for e, _ in base], axis=0)
+    base_means = [float(e.accuracy.mean()) for e, _ in base]
+    base_se = float(np.std(base_means, ddof=1) / np.sqrt(len(base_means)))
+    comparisons = {
+        "i_short_minus_base_seed0": difference(short_mean, base[0][0].accuracy, [2]),
+        "i_short_minus_base_four": difference(short_mean, base_mean, [2], base_se),
+        "ii_short_minus_longmatch": difference(short_mean, long[0].accuracy, [2, 1]),
+        "iii_longmatch_minus_full_d1_t1": difference(
+            long[0].accuracy, original[0].accuracy, [1, 1]
+        ),
+    }
+    arms = {
+        "base_seed0": arm_summary([base[0][1]]),
+        "base_four": arm_summary([r for _, r in base]),
+        "short_t1": arm_summary([short[0][1]]),
+        "short_t2": arm_summary([short[1][1]]),
+        "short_both": arm_summary([r for _, r in short]),
+        "longmatch": arm_summary([long[1]]),
+        "full_d1_t1": arm_summary([original[1]]),
+    }
+    decision = decide(
+        comparisons["i_short_minus_base_four"], comparisons["ii_short_minus_longmatch"]
+    )
+    mix = comparisons["iii_longmatch_minus_full_d1_t1"]
+    return {
+        "decision": decision,
+        "problem_mix_influential": bool(mix["low"] < -THRESHOLD or mix["high"] > THRESHOLD),
+        "base_se_of_four": base_se,
+        "base_four_accuracies": base_means,
+        "comparisons": comparisons,
+        "arms": arms,
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--methods", nargs="+", default=["full"])
     parser.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
     parser.add_argument("--short-dir", type=Path, default=Path("results/extra/short"))
-    parser.add_argument("--out", type=Path, default=Path("results/extra/short-control.csv"))
+    parser.add_argument("--longmatch-dir", type=Path, default=Path("results/extra/longmatch"))
+    parser.add_argument("--out", type=Path, default=Path("results/extra/short-control.json"))
     args = parser.parse_args(argv)
-    table = [
-        row
-        for method in args.methods
-        for benchmark in ("math500", "amc23", "aime24")
-        for row in compare(args.runs_dir, args.short_dir, method, benchmark)
-    ]
+    result = analyse(args.runs_dir, args.short_dir, args.longmatch_dir)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    with args.out.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(table)
-    for row in table:
-        if row["benchmark"] == "math500":
-            print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()})
+    args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    csv_path = args.out.with_suffix(".csv")
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["comparison", "mean", "se", "low", "high"])
+        for name, row in result["comparisons"].items():
+            writer.writerow([name, *(row[k] for k in ("mean", "se", "low", "high"))])
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
