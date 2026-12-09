@@ -14,8 +14,11 @@
   \begin{figure}[t]\centering\includegraphics[max width=\linewidth]{generated/#1}%
   \caption{#2}\end{figure}}{}}
 \usepackage[export]{adjustbox}
-\newcommand{\tableif}[2]{\IfFileExists{generated/#1}{%
-  \begin{table}[ht]\centering\small\adjustbox{max width=\linewidth}{\input{generated/#1}}%
+\usepackage{tabularx}
+% A table is generated/#1.tex; its note, if any, is generated/#1-note.tex.
+\newcommand{\tableif}[2]{\IfFileExists{generated/#1.tex}{%
+  \begin{table}[ht]\centering\small\adjustbox{max width=\linewidth}{\input{generated/#1.tex}}%
+  \IfFileExists{generated/#1-note.tex}{\par\smallskip{\footnotesize\input{generated/#1-note.tex}\par}}{}%
   \caption{#2}\end{table}}{}}
 
 \title{Long Chain-of-Thought Degradation in Small Models:\\
@@ -44,7 +47,7 @@ measurements. This is a small replication study and proposes no new method.
 \section{Introduction}
 Luo et al.~\cite{luo2025valley} report that small models lose accuracy after supervised
 fine-tuning on a limited set of long reasoning traces, together with much longer responses.
-The study reports no repeated runs or variance. We ask: does the degradation appear again
+We found no repeated runs or variance estimates reported in that study. We ask: does the degradation appear again
 (RQ1); is the variation between training runs larger than evaluation noise, and could a
 single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
 how much of the loss is explained by responses that do not finish (RQ4); what does a
@@ -52,12 +55,22 @@ correct answer cost, and does quantization hurt long answers more (RQ5); and is 
 smaller in a larger model (RQ6, exploratory, one run).
 
 \section{Related work}
-Evaluation of math reasoning is sensitive to sampling seeds, decoding settings, prompts and
-hardware~\cite{hochlehnert2025sober}. For fine-tuning, initialization and data order have
-been found to contribute comparably to variance~\cite{dodge2020finetuning}. The fused
-cross-entropy kernel measured in this work is compared with the Liger
-kernels~\cite{hsu2024liger}. Base model scores are checked against the Qwen2.5
-report~\cite{qwen2025report}.
+Long chain-of-thought reasoning has been elicited from large models with reinforcement
+learning, and the reasoning patterns of such models can be used to guide smaller
+ones~\cite{deepseek2025r1}. Transfer to small models is not straightforward: models of up to
+three billion parameters were found not to benefit consistently from long chain-of-thought or
+from distillation of larger models, a gap called the small model learnability
+gap~\cite{li2025smallmodels}, and Luo et al.~\cite{luo2025valley} report lower accuracy with
+longer responses after fine-tuning small models on long traces, the setting replicated here.
+Whether such differences are meaningful depends on the variance of the evaluation, which is
+rarely quantified~\cite{madaan2024variance}; evaluations can be analysed like experiments,
+with error bars and a measured difference between two models~\cite{miller2024errorbars},
+and results on math reasoning were found to be sensitive to seeds, decoding settings,
+prompts and hardware~\cite{hochlehnert2025sober}. When fine-tuning BERT, weight initialization
+and data order were found to contribute comparably to the variance of the
+result~\cite{dodge2020finetuning}. The fused cross-entropy kernel measured in this work is
+compared with the Liger kernels~\cite{hsu2024liger}. Base model scores are checked against
+the Qwen2.5 report~\cite{qwen2025report}.
 
 \section{Method}
 \paragraph{Data.} Training traces come from OpenR1-Math-220k~\cite{openr1math220k}. A trace is eligible if its
@@ -97,9 +110,9 @@ comparison of LoRA with full fine-tuning is not confounded by different hardware
 Differences between physical machines and drivers remain.
 
 \section{Results}
-\tableif{table_runs.tex}{MATH-500 results per model. Intervals are question-level
+\tableif{table_runs}{MATH-500 results per model. Intervals are question-level
 bootstrap intervals of the difference from the corresponding base model.}
-\tableif{table_benchmarks.tex}{Accuracy (\%) on all benchmarks.}
+\tableif{table_benchmarks}{Accuracy (\%) on all benchmarks.}
 \figureif{delta.pdf}{Accuracy minus base for every run.}
 
 \paragraph{RQ1, degradation.} Verdict: \VerdictOne{}. Full runs meeting all three
@@ -112,13 +125,13 @@ to evaluation noise is \SigmaRatioFull{} [\SigmaRatioFullLow{}, \SigmaRatioFullH
 full fine-tuning and \SigmaRatioLora{} [\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for
 LoRA. Analytic and measured noise (points) are \AnalyticNoiseFull{} and
 \MeasuredNoiseFull{}.
-\tableif{table_variance.tex}{Variance components. With few runs these are descriptive.}
-\tableif{table_reversal.tex}{Share of run pairs that reverse the sign of a group
+\tableif{table_variance}{Variance components. With few runs these are descriptive.}
+\tableif{table_reversal}{Share of run pairs that reverse the sign of a group
 difference.}
 
 \paragraph{RQ3, adapter choice.} Verdict: \VerdictThree{}. LoRA minus full, matched on
 subset and seed: \LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}].
-\tableif{table_learning.tex}{How much each run learned: final losses and the change in
+\tableif{table_learning}{How much each run learned: final losses and the change in
 mean response length on MATH-500 against the base model of the same size. LoRA and full
 fine-tuning also differ in learning rate.}
 \figureif{training.pdf}{Validation loss of the 0.5B runs. Less damage from learning less
@@ -130,8 +143,12 @@ is not evidence of robustness.}
 \figureif{outcomes.pdf}{How responses end.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
 
-\paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}.
-\tableif{system_quantization.tex}{Quantized serving measurements. Rows marked post-hoc were
+\paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}. A correct MATH-500
+answer of the base model costs \BaseTokensPerCorrect{} generated tokens; for the trained 0.5B
+models it costs between \TrainedTokensPerCorrectLow{} and \TrainedTokensPerCorrectHigh{}.
+Against the base model of the same size, the cost of a correct answer is between
+\CostRatioLow{} and \CostRatioHigh{} times higher over all \CostRuns{} runs.
+\tableif{system_quantization}{Quantized serving measurements. Rows marked post-hoc were
 added after the results were seen.}
 
 \paragraph{RQ5, quantization and length.} Models are served with
@@ -151,37 +168,134 @@ FP8 cache and the full model is unchanged, all below bf16; the table gives the i
 The long-minus-short interval is positive for all three, so RQ5b stays not supported. The base bf16 run was repeated on another pod: its
 teacher-forced loss is identical, while its sampled accuracy differs from the first run, which
 shows the size of the difference between pods to expect in the other post-hoc rows.
-\tableif{table_quantization_accuracy.tex}{Accuracy change in points against bf16, and
+In plain terms, with \IntervalLevel\% intervals in points against bf16: FP8 weights lose nothing we
+can detect, as every interval includes zero (base \QuantBaseWeights{}, LoRA
+\QuantLoraWeights{}, full \QuantFullWeights{}). The FP8 key-value cache costs the base model
+\QuantBaseKv{} and the LoRA model \QuantLoraKv{}; with calibrated scales the changes are
+\QuantBaseKvCal{} and \QuantLoraKvCal{} (post-hoc), and for the full model the interval
+includes zero with and without them (\QuantFullKv{} and \QuantFullKvCal{}). 4-bit AWQ costs the
+most: \QuantBaseAwq{} for the base model, \QuantLoraAwq{} for LoRA and \QuantFullAwq{} for the
+full model. Across the \QuantVariants{} model and scheme pairs the long-minus-short interval
+lies below zero in \QuantLongWorse{}, includes zero in \QuantUndetermined{} and lies above
+zero in \QuantShortWorse{}, so the loss is not concentrated in the longest answers; where it
+differs from zero, the shortest tercile lost more points.
+\tableif{table_quantization_accuracy}{Accuracy change in points against bf16, and
 bf16 accuracy of the shortest and longest length terciles.}
-\tableif{table_nll.tex}{Teacher-forced negative log-likelihood on validation traces by
+\tableif{table_nll}{Teacher-forced negative log-likelihood on validation traces by
 response position (first token of each bin).}
 
 \paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
 base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
 
 \section{System measurements}
-Each table names the GPU type and pod of its rows; numbers from different GPU counts are
-not directly comparable. The attention measurement compares the eager implementation,
-PyTorch's scaled dot-product attention and FlashAttention-2~\cite{dao2023flashattention2};
-the compile measurement uses \texttt{torch.compile}~\cite{ansel2024pytorch2}; the fused
-loss kernel is written in Triton~\cite{tillet2019triton}; and multi-GPU training is
-measured with PyTorch's distributed data parallel~\cite{li2020pytorchdistributed} and fully
-sharded data parallel~\cite{zhao2023fsdp}.
-\tableif{system_throughput.tex}{Training throughput, packing and micro-batch size.}
-\tableif{system_attention.tex}{Attention implementations.}
-\tableif{system_compile.tex}{Effect of torch.compile.}
-The profiler table lists where one training step of the full fine-tuning loop spends its
-time, in eager mode without compilation: the operators with the most self time on the GPU
-over three repeated steps, and their share of the self time of all operators.
-\tableif{system_profile_ops.tex}{Operators with the most GPU self time in three profiled
-training steps (eager mode).}
-\tableif{system_kernel.tex}{Fused linear and cross-entropy.}
-\tableif{system_distributed.tex}{Data-parallel and sharded training, with GPU
-peer-to-peer transfer disabled because it hung on that host.}
-\tableif{system_distributed_p2p.tex}{The same measurement with peer-to-peer transfer on
-another GPU type (post-hoc).}
-\tableif{system_inference.tex}{Generation throughput.}
-\tableif{system_kv_cache.tex}{KV cache size and capacity.}
+Each table names the GPU type and pod of its rows in a note below it; numbers from different
+GPU counts or GPU types are not directly comparable. This section gives the result of each
+measurement; the full tables are in Appendix~\ref{app:system}.
+
+\paragraph{Training throughput.} Packing raises the throughput of full fine-tuning of the 0.5B
+model from \TputUnpacked{} to \TputPacked{} tokens per second (\TputPackGain\%). LoRA on the
+same model reaches \TputLora{} tokens per second and LoRA on the 1.5B model \TputLarge{}.
+
+\paragraph{Attention.} The attention measurement compares the eager implementation,
+PyTorch's scaled dot-product attention (SDPA) and FlashAttention-2~\cite{dao2023flashattention2}
+on one training step. At \AttnMidLen{} tokens SDPA runs at \AttnSdpaTps{} tokens per second
+against \AttnEagerTps{} for eager attention (\AttnSpeedup$\times$) and uses \AttnSdpaMem{} GiB
+instead of \AttnEagerMem{} GiB; FlashAttention-2 reaches \AttnFlashTps{}. At \AttnLongLen{}
+tokens eager attention \AttnEagerLong{}, while SDPA and FlashAttention-2 reach
+\AttnSdpaTpsLong{} and \AttnFlashTpsLong{} tokens per second with \AttnSdpaMemLong{} GiB.
+
+\paragraph{Compilation.} Compiling the backbone with
+\texttt{torch.compile}~\cite{ansel2024pytorch2} on packed batches of changing length does not
+speed training up: \CompileOnTps{} tokens per second against \CompileOffTps{} without it
+(\CompileChange\%), and the first step takes \CompileFirstOn{} s instead of \CompileFirstOff{} s.
+\CompileGraphs{} graphs are compiled in the first step and \CompileGraphsLater{} afterwards;
+padding rows to a multiple of \CompileBucket{} tokens gives \CompileBucketTps{} tokens per
+second.
+
+\paragraph{Fused loss.} The fused linear and cross-entropy kernel, written in
+Triton~\cite{tillet2019triton}, is compared with a naive implementation, a chunked PyTorch
+version and the Liger kernel~\cite{hsu2024liger}. At \KernelLen{} tokens with a trainable head, the
+naive loss takes \KernelNaiveMs{} ms and \KernelNaiveMem{} GiB of extra memory, the chunked version
+\KernelChunkedMs{} ms and \KernelChunkedMem{} GiB, our Triton kernel \KernelTritonMs{} ms and
+\KernelTritonMem{} GiB, and Liger \KernelLigerMs{} ms and \KernelLigerMem{} GiB. The kernel is a
+benchmark only; training used the PyTorch reference.
+
+\paragraph{Multi-GPU training.} Scaling efficiency is the throughput of a run divided by the
+number of GPUs times the throughput of one GPU. With one gradient synchronization per step,
+distributed data parallel~\cite{li2020pytorchdistributed} reaches \NoPeerDdpFour\% on four
+\NoPeerGpu{} GPUs without peer-to-peer transfer and \PeerDdpFour\% on four \PeerGpu{} GPUs with
+it. Synchronizing after every micro-batch lowers this to \NoPeerDdpEveryFour\% and
+\PeerDdpEveryFour\%. Fully sharded data parallel~\cite{zhao2023fsdp} reaches \NoPeerFsdpFour\%
+and \PeerFsdpFour\%; its share of time in NCCL communication is \NoPeerFsdpNccl\% and
+\PeerFsdpNccl\%. The two GPU types differ in more than the interconnect.
+\tableif{system_summary}{Scaling efficiency of data-parallel (ddp) and sharded (fsdp) training
+relative to one GPU of the same machine, by gradient synchronization. The first two columns
+are without peer-to-peer transfer, the last two with it (post-hoc).}
+
+\paragraph{Generation.} With vLLM~\cite{kwon2023vllm}, generation reaches \InfVllmTop{} output
+tokens per second at a concurrency of \InfTopConcurrency{}, against \InfHfTop{} with the
+Hugging Face generation loop (\InfRatioTop$\times$); with a single request it is \InfVllmLow{}
+against \InfHfLow{}.
+\tableif{system_inference}{Generation throughput of the Hugging Face generation loop and vLLM
+at several concurrencies.}
+
+\paragraph{Profiler.} In eager mode, one training step of full fine-tuning spends most of its
+GPU time in a few operators: \ProfOpOne{} takes \ProfShareOne\% of the self time of all
+operators, \ProfOpTwo{} \ProfShareTwo\% and \ProfOpThree{} \ProfShareThree\%.
+
+\paragraph{KV cache.} The key-value cache of the 0.5B model takes \KvSmallBytes{} bytes per
+token by computation from its configuration and \KvSmallMeasured{} measured in vLLM; for the
+1.5B model the values are \KvLargeBytes{} and \KvLargeMeasured{}. The cache pool of that run
+holds \KvSmallSequences{} and \KvLargeSequences{} sequences of \NewTokens{} tokens.
+
+\section{Discussion}
+\paragraph{What we measured.} On Qwen2.5-0.5B-Instruct, fine-tuning on \SubsetSize{} long
+reasoning traces lowered MATH-500 accuracy from \BaseAccuracy\% by \DeltaFull{} points
+[\DeltaFullLow{}, \DeltaFullHigh{}] for full fine-tuning and \DeltaLora{} points
+[\DeltaLoraLow{}, \DeltaLoraHigh{}] for LoRA, and all \RunsCounted{} full runs met the three
+conditions of the preregistered rule. The responses became much longer and a larger share
+did not finish within \NewTokens{} tokens: the rise in unfinished responses that were not
+correct was \TruncationShare{} times the loss of accuracy [\TruncationShareLow{},
+\TruncationShareHigh{}], which the preregistered rule calls truncation-dominated. A correct
+answer cost between \CostRatioLow{} and \CostRatioHigh{} times more tokens than from the base
+model. At 1.5B the one LoRA run lost \DeltaLarge{} points, a smaller loss than the 0.5B LoRA
+run of the same subset and seed.
+
+\paragraph{Adapter choice and noise.} We did not find that LoRA degrades less than full
+fine-tuning: the matched difference is \LoraMinusFull{} points [\LoraMinusFullLow{},
+\LoraMinusFullHigh{}], an interval that includes zero. The two methods also differ in learning
+rate and in how much the models changed, so this is a comparison of two recipes, not of
+the two kinds of adaptation. The evaluation itself is noisy: repeated evaluations of the same
+model have a standard deviation of \MeasuredNoiseFull{} points, more than the
+\AnalyticNoiseFull{} points that independent sampling of answers would give. The variation between training runs of one type
+could not be told apart from this noise, yet single runs reversed some comparisons between
+methods and between data subsets. A drop as large as the one
+above is far outside this noise; differences of a point or two between single runs are not.
+
+\paragraph{Quantization.} Quantization did cost accuracy for some schemes. FP8 weights cost
+nothing we could detect, the FP8 key-value cache cost the base and LoRA models several points
+(\QuantBaseKv{} and \QuantLoraKv{}) and 4-bit AWQ the most (\QuantBaseAwq{} for the base
+model). The loss was not concentrated in long answers: for no model and scheme was the
+long-minus-short interval below zero, so the hypothesis of RQ5 is not supported in this
+setup. The longest tercile has little accuracy to lose after training, so this
+measurement cannot say whether quantization hurts the long answers of a model that solves
+more of them.
+
+\paragraph{What we did not measure.} We studied supervised fine-tuning only; reinforcement
+learning, mixed or shorter traces and other training methods were not tried, nor other model
+families, math benchmarks beyond the three used, or other domains. The truncation share is
+an accounting of how answers end before and after training, not a test of what would happen
+if responses were allowed to finish. Each method used one learning rate, the LoRA one
+chosen by validation loss in a pilot; we ran the larger model once and measured quantization
+on one model per type.
+The system measurements describe the GPUs and software versions named in the tables.
+
+\section{Conclusion}
+Under rules fixed before training, long chain-of-thought fine-tuning of Qwen2.5-0.5B-Instruct
+lowered MATH-500 accuracy in every full run, and the rise in responses that never finish
+was larger than the loss itself; LoRA did not degrade less than full fine-tuning. Evaluation noise is large enough that
+single-run differences of a point or two should not be read as effects. Quantization lost
+accuracy in some schemes but not specifically for long answers.
 
 \section{Limitations}
 \begin{itemize}
@@ -193,6 +307,10 @@ another GPU type (post-hoc).}
 \item GPU computation is not deterministic and the repeat runs may land on other machines.
 \item Each data subset is trained with only one pair of seeds.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
+\item Only supervised fine-tuning was studied; reinforcement learning and other training
+methods are not covered.
+\item The truncation share is not causal; it is an accounting measure that compares the
+rate of unfinished incorrect responses before and after training with the loss of accuracy.
 \item The quantization comparison uses one model per type (subset 1, seed 1), and most
 trained models answer few questions in the longest tercile, which limits what quantization can
 take from it.
@@ -216,5 +334,19 @@ released generations on a CPU with \texttt{make reproduce-analysis}.
 \appendix
 \section{Deviations}
 \input{generated/deviations.tex}
+
+\section{System measurement tables}\label{app:system}
+Measured values of the system measurements, with the GPU type and pod in the note of each table.
+\tableif{system_throughput}{Training throughput, packing and micro-batch size.}
+\tableif{system_attention}{Attention implementations on one training step.}
+\tableif{system_compile}{Effect of \texttt{torch.compile} on packed batches.}
+\tableif{system_profile_ops}{Operators with the most GPU self time in three profiled
+training steps (eager mode).}
+\tableif{system_kernel}{Fused linear and cross-entropy kernels.}
+\tableif{system_distributed}{Data-parallel and sharded training without GPU peer-to-peer
+transfer, which hung on that host.}
+\tableif{system_distributed_p2p}{The same measurement with peer-to-peer transfer on another
+GPU type (post-hoc).}
+\tableif{system_kv_cache}{Key-value cache size and capacity.}
 
 \end{document}
