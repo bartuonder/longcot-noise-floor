@@ -494,7 +494,10 @@ def audit_quantization(study: Study, paper: Path, values: dict) -> None:
     }
     macros_by_scheme = {"fp8": "Weights", "fp8kv": "Kv", "fp8kvcal": "KvCal", "awq": "Awq"}
     title = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
-    counts = {"long": 0, "short": 0, "undetermined": 0}
+    counts = {
+        group: {"long": 0, "short": 0, "undetermined": 0, "variants": 0}
+        for group in ("Pre", "Post")
+    }
     rows = table_rows(paper / "table_quantization_accuracy.tex")
     for row in rows:
         model, scheme = row[0], row[1].replace(" (post-hoc)", "")
@@ -521,14 +524,290 @@ def audit_quantization(study: Study, paper: Path, values: dict) -> None:
                 value,
                 0.051 if k in (0, 3, 6, 7) else 0.25,
             )
-        counts["long" if high < 0 else "short" if low > 0 else "undetermined"] += 1
+        group = "Post" if scheme == "fp8kvcal" else "Pre"
+        counts[group]["variants"] += 1
+        counts[group]["long" if high < 0 else "short" if low > 0 else "undetermined"] += 1
         if macros_by_scheme[scheme]:
             key = f"Quant{title[model]}{macros_by_scheme[scheme]}"
             check(key, number(values[key]), 100 * delta[0], 0.051)
-    check("QuantVariants", number(values["QuantVariants"]), len(rows), 0)
-    check("QuantLongWorse", number(values["QuantLongWorse"]), counts["long"], 0)
-    check("QuantShortWorse", number(values["QuantShortWorse"]), counts["short"], 0)
-    check("QuantUndetermined", number(values["QuantUndetermined"]), counts["undetermined"], 0)
+    for group, found in counts.items():
+        for name, key in (
+            ("Variants", "variants"),
+            ("LongWorse", "long"),
+            ("ShortWorse", "short"),
+            ("Undetermined", "undetermined"),
+        ):
+            check(f"Quant{group}{name}", number(values[f"Quant{group}{name}"]), found[key], 0)
+    # The note below the table states the same counts.
+    note = (paper / "table_quantization_accuracy-note.tex").read_text(encoding="utf-8")
+    stated = re.findall(
+        r"\((\d+)\): interval below zero in (\d+), includes zero in (\d+), above zero in (\d+)",
+        note,
+    )
+    for (variants, long, undetermined, short), group in zip(stated, ("Pre", "Post"), strict=True):
+        found = counts[group]
+        mine = (found["variants"], found["long"], found["undetermined"], found["short"])
+        for k, (cell, value) in enumerate(
+            zip(map(float, (variants, long, undetermined, short)), mine, strict=True)
+        ):
+            check(f"quantization note {group} #{k}", cell, value, 0)
+
+
+def tercile_parts(reference: Evaluation) -> dict[str, np.ndarray]:
+    order = np.argsort(reference.tokens, kind="stable")
+    third = len(order) // 3
+    return {"short": order[:third], "middle": order[third:-third], "long": order[-third:]}
+
+
+def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values: dict) -> None:
+    """Numbers of the detailed statements: reference scores, outcomes, spread, terciles, NLL."""
+    paper = repo / "paper/generated"
+    base = models["base-0.5b"]
+    runs = {m: runs_of(models, m) for m in ("full", "lora")}
+
+    # Reference scores and the sanity band.
+    reported = {"ReportedMathSmall": 34.4, "ReportedMathLarge": 55.2}  # Qwen2.5 report, Table 10
+    for name, value in reported.items():
+        check(name, number(values[name]), value, 0.0)
+    prereg = (repo / "docs/prereg.md").read_text(encoding="utf-8")
+    low, high = map(float, re.search(r"between (\d+) and (\d+) points", prereg).groups())
+    check("SanityLow", number(values["SanityLow"]), low, 0)
+    check("SanityHigh", number(values["SanityHigh"]), high, 0)
+    seeds = [study.get("base-0.5b", s).accuracy for s in range(4)]
+    check("BaseSeedMean", number(values["BaseSeedMean"]), 100 * np.mean(seeds))
+    check(
+        "BaseLargeAccuracy",
+        number(values["BaseLargeAccuracy"]),
+        100 * study.get("base-1.5b").accuracy,
+    )
+
+    # Contamination filter: thresholds from the code, counts from the data summary.
+    code = (repo / "src/data/contamination.py").read_text(encoding="utf-8")
+    for name, constant in (
+        ("NgramSize", "NGRAM"),
+        ("JaccardThreshold", "JACCARD_THRESHOLD"),
+        ("RatioThreshold", "RATIO_THRESHOLD"),
+    ):
+        mine = float(re.search(rf"^{constant} = ([\d.]+)", code, flags=re.M).group(1))
+        check(name, number(values[name]), mine, 0)
+    found = json.loads((repo / "results/data/summary.json").read_text(encoding="utf-8"))
+    for rule in ("exact", "ngram", "ratio"):
+        check(
+            f"Contam{rule.title()}",
+            number(values[f"Contam{rule.title()}"]),
+            found["contaminated"].get(rule, 0),
+            0,
+        )
+
+    # Where responses fall, and accuracy within a budget (8k and 16k).
+    groups = {
+        "Base": [base],
+        "Full": list(runs["full"].values()),
+        "Lora": list(runs["lora"].values()),
+    }
+    wrong = {
+        g: 100 * np.mean([e.outcomes["finished_wrong"] for e in es]) for g, es in groups.items()
+    }
+    for g, value in wrong.items():
+        check(f"FinishedWrong{g}", number(values[f"FinishedWrong{g}"]), value)
+        if g != "Base":
+            check(
+                f"FinishedWrongChange{g}",
+                number(values[f"FinishedWrongChange{g}"]),
+                value - wrong["Base"],
+            )
+    for g, es in groups.items():
+        eight = 100 * np.mean([e.budget[8192] for e in es])
+        sixteen = 100 * np.mean([e.budget[16384] for e in es])
+        check(f"Budget{g}AtEight", number(values[f"Budget{g}AtEight"]), eight)
+        check(f"Budget{g}AtSixteen", number(values[f"Budget{g}AtSixteen"]), sixteen)
+        if g != "Base":
+            check(f"BudgetGain{g}", number(values[f"BudgetGain{g}"]), sixteen - eight)
+
+    # Truncation share of the loss for the LoRA runs (post-hoc), as for the full runs.
+    entering = [e for e in runs["lora"].values() if 100 * (e.accuracy - base.accuracy) <= -2]
+    loss = base.correct - np.mean([e.correct for e in entering], axis=0)
+    extra = np.mean([e.unfinished_wrong for e in entering], axis=0) - base.unfinished_wrong
+    idx = draws(len(loss))
+    resampled = extra[idx].mean(axis=1) / loss[idx].mean(axis=1)
+    mine = (extra.mean() / loss.mean(), *np.percentile(resampled, [2.5, 97.5]))
+    for suffix, value in zip(("", "Low", "High"), mine, strict=True):
+        check(
+            f"TruncationShareLora{suffix}",
+            number(values[f"TruncationShareLora{suffix}"]),
+            value,
+            0.05,
+        )
+
+    # One run: question-level bootstrap interval (as in the table of runs).
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        mean, lo, hi = paired(models[f"{method}-d1-t1"].correct, base.correct)
+        for suffix, value, tolerance in (("", mean, 0.051), ("Low", lo, 0.25), ("High", hi, 0.25)):
+            check(
+                f"Single{title}{suffix}",
+                number(values[f"Single{title}{suffix}"]),
+                100 * value,
+                tolerance,
+            )
+
+    # Spread between runs against the two kinds of noise.
+    analytic, measured = noise(study, models)
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        spread = 100 * np.std([e.accuracy for e in runs[method].values()], ddof=1)
+        check(f"SigmaRun{title}", number(values[f"SigmaRun{title}"]), spread)
+        check(f"SigmaRun{title} below measured noise", 1, float(spread < 100 * measured), 0)
+        check(f"SigmaRun{title} above analytic noise", 1, float(spread > 100 * analytic[method]), 0)
+        first, repeat = (
+            models[f"{method}-d1-t1"].accuracy,
+            models[f"{method}-d1-t1-repeat"].accuracy,
+        )
+        difference = 100 * abs(first - repeat)
+        unclipped = difference**2 / 2 - (100 * max(analytic[method], measured)) ** 2
+        check(f"NondetDiff{title}", number(values[f"NondetDiff{title}"]), difference)
+        check(f"NondetRaw{title}", number(values[f"NondetRaw{title}"]), unclipped, 0.02)
+        row = next(
+            r
+            for r in table_rows(paper / "table_variance.tex")
+            if r[:2] == [method, r"repeat\_pair"]
+        )
+        check(f"table_variance {method} repeat pair unclipped", numbers(row[3])[1], unclipped, 0.02)
+        check(f"table_variance {method} repeat pair is clipped", 1, float(unclipped < 0), 0)
+
+    # Quantization: floor, relative loss by tercile, calibrated cache, pods, NLL.
+    schemes = {"Awq": "awq", "Kv": "fp8kv"}
+    titles = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
+    deltas, floor = {}, []
+    for model, title in titles.items():
+        reference = study.get(f"{model}.bf16")
+        parts = tercile_parts(reference)
+        floor.append(100 * reference.correct[parts["long"]].mean())
+        for scheme in ("awq", "fp8kv", "fp8kvcal"):
+            quantized = study.get(f"{model}.{scheme}")
+            deltas[model, scheme] = 100 * (quantized.accuracy - reference.accuracy)
+            for part, index in parts.items():
+                before, after = reference.correct[index], quantized.correct[index]
+                relative = 100 * (after.mean() / before.mean() - 1)
+                macro = next((m for m, sc in schemes.items() if sc == scheme), None)
+                if macro:
+                    key = f"QuantRel{title}{macro}{part.title()}"
+                    check(key, number(values[key]), relative, 0.51)
+                if scheme in ("awq", "fp8kv", "fp8kvcal"):
+                    rows = [
+                        r
+                        for r in table_rows(paper / "table_quantization_terciles.tex")
+                        if r[0] == model and r[1].replace(" (post-hoc)", "") == scheme
+                    ]
+                    cells = numbers(rows[0][2 + list(parts).index(part)])
+                    drawn = after[draws(len(index))].mean(axis=1) / before[draws(len(index))].mean(
+                        axis=1
+                    )
+                    low_high = np.percentile(100 * (drawn - 1), [2.5, 97.5])
+                    check(f"table_terciles {model} {scheme} {part}", cells[0], relative, 0.51)
+                    for k, value in enumerate(low_high):
+                        check(
+                            f"table_terciles {model} {scheme} {part} CI{k}",
+                            cells[1 + k],
+                            value,
+                            6.0,
+                        )
+    check("QuantLongFloorLow", number(values["QuantLongFloorLow"]), min(floor))
+    check("QuantLongFloorHigh", number(values["QuantLongFloorHigh"]), max(floor))
+    for model, title in titles.items():
+        gap = deltas[model, "fp8kvcal"] - deltas[model, "fp8kv"]
+        check(f"KvCalMinusKv{title}", number(values[f"KvCalMinusKv{title}"]), gap)
+    pods = 100 * abs(
+        study.get("base-0.5b.bf16").accuracy - study.get("base-0.5b-recheck.bf16").accuracy
+    )
+    check("PodDiff", number(values["PodDiff"]), pods)
+
+    def curve(model: str, scheme: str) -> dict[int, float]:
+        path = study.paths[(f"{model}.{scheme}", 0, "math500")].parent / "nll.csv"
+        return {int(r["position_from"]): float(r["mean_nll"]) for r in csv_rows(path)}
+
+    for model, title in titles.items():
+        reference = curve(model, "bf16")
+        for macro, scheme in schemes.items():
+            variant = curve(model, scheme)
+            positions = sorted(reference)
+            gap = [variant[p] - reference[p] for p in positions]
+            slope = np.polyfit(np.array(positions) / 1024, gap, 1)[0]
+            check(
+                f"NllSlope{macro}{title}", number(values[f"NllSlope{macro}{title}"]), slope, 0.00006
+            )
+            if scheme == "awq":
+                check(f"NllAwq{title}First", number(values[f"NllAwq{title}First"]), gap[0], 0.0006)
+                check(f"NllAwq{title}Last", number(values[f"NllAwq{title}Last"]), gap[-1], 0.0006)
+
+    # Versions pinned for the serving stack and for the Liger library.
+    for name, file, package in (
+        ("VllmVersion", "requirements-vllm.lock", "vllm"),
+        ("LigerVersion", "requirements-gpu.lock", "liger-kernel"),
+    ):
+        pinned = re.search(
+            rf"^{package}==([\w.]+)", (repo / file).read_text(encoding="utf-8"), flags=re.M
+        )
+        check(f"{name} pinned", 1, float(values[name] == pinned.group(1)), 0)
+
+    audit_kernel_and_cost(study, repo, values)
+
+
+def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
+    """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
+    kernel = csv_rows(repo / "results/system/kernel.csv")
+    lengths = sorted({int(r["length"]) for r in kernel})
+    short, long = lengths[0], lengths[-1]
+
+    def ms(method: str, length: int) -> float:
+        row = next(
+            r
+            for r in kernel
+            if (r["method"], int(r["length"]), r["head_gradient"]) == (method, length, "True")
+        )
+        return 1000 * float(row["median_seconds"])
+
+    check("KernelShortLen", number(values["KernelShortLen"]), short, 0)
+    check("KernelNaiveShortMs", number(values["KernelNaiveShortMs"]), ms("naive", short), 0.051)
+    check("KernelLigerShortMs", number(values["KernelLigerShortMs"]), ms("liger", short), 0.051)
+    # Liger 0.6.2: chunks = ceil(tokens / next_pow2(ceil(tokens / ceil(vocab / hidden)))).
+    vocab, hidden = 151_936, 896
+    for tokens, name in ((short, "Short"), (long, "Long")):
+        per = -(-vocab // hidden)
+        size = 1 << (-(-tokens // per) - 1).bit_length()
+        check(f"LigerChunks{name}", number(values[f"LigerChunks{name}"]), -(-tokens // size), 0)
+        if name == "Short":
+            check("LigerChunkShort", number(values["LigerChunkShort"]), size, 0)
+    for length in lengths:
+        for head in ("True", "False"):
+            losses = [
+                float(r["loss"])
+                for r in kernel
+                if int(r["length"]) == length and r["head_gradient"] == head
+            ]
+            check(
+                f"kernel losses agree {length} {head}",
+                1,
+                float(max(losses) - min(losses) < 1e-4),
+                0,
+            )
+
+    # The price per hour behind the cost column, implied by each row, against the ledger.
+    ledger = {
+        r["pod_id"]: float(r["price_per_hour"]) for r in csv_rows(repo / "results/cost_ledger.csv")
+    }
+    for row in csv_rows(repo / "results/system/quantization.csv"):
+        if row["model_id"].endswith("recheck") or not row["usd_per_1000_correct"]:
+            continue
+        evaluation = study.get(f"{row['model_id']}.{row['scheme']}")
+        k = int(row["samples_per_question"])
+        tokens, correct = evaluation.tokens.sum() * k, evaluation.correct.sum() * k
+        seconds = tokens / float(row["output_tokens_per_second"])
+        implied = float(row["usd_per_1000_correct"]) / 1000 * correct / seconds * 3600
+        check(
+            f"price {row['model_id']} {row['scheme']}",
+            ledger[row["pod_id"]],
+            implied,
+            0.03 * ledger[row["pod_id"]],
+        )
 
 
 def audit_system(results: Path, values: dict) -> None:
@@ -699,6 +978,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_learning(study, models, runs, paper)
     audit_variance(study, models, paper)
     audit_quantization(study, paper, values)
+    audit_detail(study, models, repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]
