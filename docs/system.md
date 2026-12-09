@@ -62,6 +62,12 @@ timed out, as did a bare `all_reduce`), so the job ran with `NCCL_P2P_DISABLE=1`
 traffic went through host memory. Its communication shares and efficiencies are those of
 this setting and are probably worse than with working peer-to-peer transfer.
 
+A rerun was attempted on 8 and 9 December on three further 4 x A40 machines (no GPU in
+common). A start-up check copied a tensor from one GPU to another and compared the two; on
+all three, the copy from GPU 0 to GPU 1 did not match the source. Each pod was deleted
+before any measurement, so the tables still come from the run described above. The cause was
+not investigated.
+
 ## Inference
 
 HF `generate` with static batches against vLLM with the same number of requests in flight,
