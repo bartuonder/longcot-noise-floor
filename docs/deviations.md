@@ -15,9 +15,21 @@
 
 ## From the preregistration
 
-| Date | Change | Reason |
-| --- | --- | --- |
-| 2026-12-07 | `prereg-v1.1`: a missing finish reason is accepted; one closing `</think>` required. | The field is empty in 93% of rows. Made before any training or evaluation. |
+| Date (UTC+3) | Tag | Commit | Change | Made before a trained model was evaluated? |
+| --- | --- | --- | --- | --- |
+| 2026-12-07 16:44 | `prereg-v1.1` | `e6a9da7` | Eligible-trace rule: a missing finish reason is accepted (`length` is still rejected) and exactly one closing `</think>` is required, instead of finish reason `stop`; repeated problems are merged. The finish reason is empty in 93% of rows. | Yes, before any training or evaluation. |
+| 2026-12-07 19:19 | `prereg-v1.2` | `9e9f103` | Sanity band for the accuracy of the base 0.5B model on MATH-500. | Yes: only the base model had been evaluated, and the only training was short throughput runs. Post-hoc: the band was chosen after the first base results were seen, so it is a check and not a test. |
+| 2026-12-07 20:49 | `prereg-v1.3` | `b3ecd7b` | Measured-noise rule: repeated evaluations of the base model varied more than independent sampling predicts, so the noise of RQ2 and of the variance components is the larger of the analytic and the measured value; the interval of the ratio of standard deviations comes from the F distribution. | Yes, after the repeated base evaluations that showed the extra variation and before any evaluation of a trained model. |
+
+## Order of the amendments and the first trained-model evaluation
+
+| Event | Date (UTC+3) |
+| --- | --- |
+| `prereg-v1` | 2026-12-07 16:20 |
+| `prereg-v1.1` | 2026-12-07 16:44 |
+| `prereg-v1.2` | 2026-12-07 19:19 |
+| `prereg-v1.3` | 2026-12-07 20:49 |
+| First evaluation of a trained 0.5B model on MATH-500 (`full-d1-t1`) | 2026-12-08 01:25 |
 
 ## Compute
 
@@ -33,3 +45,6 @@
 | 2026-12-09 | `fp8kvcal`: FP8 KV cache with per-layer key and value scales calibrated by llm-compressor on 256 training traces, for the base model, one LoRA and one full model. The uncalibrated `fp8kv` results stay. | Decided after the quantization results were seen, so exploratory. Paired with the earlier bf16 runs, which used other RTX 4090 pods; the base bf16 run is repeated to show the difference between pods. |
 | 2026-12-09 | vLLM 0.11.0's Triton backend writes an FP8 cache with the scales but does not apply them when it reads it with an FP8 query; `serve/kv_scales.py` applies them around the kernel. | A changed serving path for `fp8kvcal` only; at scale 1 it computes what stock vLLM computes, so `fp8kv` is unaffected. The query is still quantized to FP8 without a scale, as in `fp8kv`. |
 | 2026-12-09 | The DDP and FSDP measurement repeated on 4 x A100-SXM4-80GB with GPU peer-to-peer transfer; the A40 table is kept. | The A40 run had peer-to-peer transfer disabled. Another GPU type, so the two tables are not comparable row by row. |
+| 2026-12-07 | The base-model sanity band of `prereg-v1.2`. | Chosen after the first base evaluations were seen, so post-hoc; a plausibility check that no decision rule uses. |
+| 2026-12-09 | The truncation share of RQ4 computed for the LoRA runs, with the preregistered rule for the full runs unchanged. | Not preregistered; exploratory. |
+| 2026-12-09 | Relative change of accuracy per length tercile under quantization, and the slope of the NLL difference with response position. | Not preregistered; descriptive, from the existing evaluations. |

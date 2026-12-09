@@ -104,3 +104,7 @@ Sources: <https://docs.runpod.io> (REST v2 reference, pods, storage, billing).
 | Spot pods | No interruptible option in API v2. |
 | Registry | Private images use a stored registry credential id. |
 | Account | Hourly spend limit 80 USD (`GET /account/limits`). No documented pod or GPU count limit. Auto-reload is a console-only setting. |
+
+The two reported scores above were read from Table 10 of the report's PDF on 2026-12-09. The
+table gives no sampling settings or prompt, so the scores are context for our MATH-500 base
+accuracies, not a check of them; the sanity band of preregistration v1.2 is post-hoc.
