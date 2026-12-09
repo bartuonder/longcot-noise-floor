@@ -50,9 +50,10 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 \begin{abstract}
 Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported
 to lower their math accuracy. We replicate it on Qwen2.5-0.5B-Instruct for full
-fine-tuning and LoRA, with several data subsets and seeds, under decision rules fixed in advance.
+fine-tuning and LoRA, with several data subsets and seeds, under decision rules written down
+before the trained models were evaluated and fixed by git tags.
 Verdicts: degradation, \VerdictOne{}; LoRA degrading less, \VerdictThree{}; share of the loss
-due to truncation, \VerdictFour{} (preregistered rule). The base accuracy on MATH-500 is
+due to truncation, \VerdictFour{} (rule fixed beforehand). The base accuracy on MATH-500 is
 \BaseAccuracy\%; full fine-tuning changes it by \DeltaFull{} points and LoRA by \DeltaLora{}.
 Unfinished responses account for a share \TruncationShare{} of the loss. This is an accounting of where the wrong answers fall; it does
 not show that a longer budget would restore the accuracy. Run-to-run variation could not be
@@ -152,7 +153,12 @@ base model. No LoRA run was evaluated more than once.
 \paragraph{Decision rules.} Table~\ref{tab:table_rules} lists, for each question, the
 statistic, the decision rule and the verdict. The rules are quoted from the preregistration
 and were fixed before any trained model was evaluated; the thresholds are those of the
-preregistration, and the verdicts are computed from the results.
+preregistration, and the verdicts are computed from the results. ``Preregistered'' here means
+a document in the repository that git tags fix at a commit; it is not an entry in an
+independent registry, and the tag dates are commit dates, not the times at which the tags
+reached GitHub (Appendix~\ref{app:dev} and the limitations).
+% TODO: add the GitHub push times of the preregistration tags; they could not be retrieved
+% here (no GitHub CLI or API token), see the verification log.
 
 \section{Experimental setup}
 All training runs and their evaluations use one GPU type (\GpuName{}), one GPU each, so the
@@ -536,8 +542,11 @@ degradation comes from the long traces or from supervised fine-tuning on this da
 \item The last checkpoint was used, without early stopping, although the validation loss of
 full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}).
 \item The preregistration is in the repository, fixed by git tags, and not in an independent
-registry, so its timing cannot be checked outside the repository history; it was amended
-three times before any trained model was evaluated (Appendix~\ref{app:dev}).
+registry, so its timing cannot be checked outside the repository history. Two of the tags
+are annotated and the later ones are lightweight, so their dates are those of the commits and
+the author could have set them; the push times of the tags to GitHub are not given here. The
+rules were amended three times before any trained model was evaluated
+(Appendix~\ref{app:dev}).
 \item The contamination filter compares problem texts only; paraphrases, translations and
 overlap in the solutions are not detected.
 \item The benchmarks are small, AMC23 and AIME24 especially.

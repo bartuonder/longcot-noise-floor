@@ -108,3 +108,21 @@ Sources: <https://docs.runpod.io> (REST v2 reference, pods, storage, billing).
 The two reported scores above were read from Table 10 of the report's PDF on 2026-12-09. The
 table gives no sampling settings or prompt, so the scores are context for our MATH-500 base
 accuracies, not a check of them; the sanity band of preregistration v1.2 is post-hoc.
+
+## Timing of the preregistration tags (2026-12-10)
+
+| Tag | Type | Commit date (UTC+3) |
+| --- | --- | --- |
+| `prereg-v1` | annotated | 2026-12-07 16:19 |
+| `prereg-v1.1` | annotated | 2026-12-07 16:44 |
+| `prereg-v1.2` | lightweight | 2026-12-07 19:19 |
+| `prereg-v1.3` | lightweight | 2026-12-07 20:49 |
+| `train-v1` | lightweight | 2026-12-07 20:28 |
+
+All five tags are present on `origin` (`git ls-remote --tags origin`). TODO: the times at
+which the tags were pushed to GitHub are not retrieved. The GitHub CLI is not installed here and no API
+token is available to the session, and the repository is private, so the push events cannot be
+read. A lightweight tag has no date of its own: the dates above are commit dates, which the author
+controls. The order of the tags and the first training start (2026-12-07 20:49:47 UTC+3 for
+`lora-d1-t1`, 40 seconds after the commit of `prereg-v1.3`) comes from the repository and the run metadata only.
+
