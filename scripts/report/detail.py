@@ -1,0 +1,405 @@
+"""Numbers behind the detailed statements of the paper, all derived from stored results.
+
+Nothing is typed into the text: counts, rates and differences come from the analysis tables
+(`results/analysis`), the system measurements, the data summary, the pinned requirements and
+the cost ledger. A missing input leaves its macros open (MISSING), as in `tex.macros`.
+"""
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import numpy as np
+
+from eval.reference import REPORTED_MATH, SANITY_BAND
+from scripts.report import tex
+
+MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
+RUNS = {"full-d1-t1": "Full", "lora-d1-t1": "Lora"}
+TERCILES = {"short": "Short", "middle": "Middle", "long": "Long"}
+# Schemes whose relative loss and NLL difference the text quotes.
+QUOTED = {"awq": "Awq", "fp8kv": "Kv"}
+POSTHOC_SCHEMES = ("fp8kvcal",)
+
+NAMES = (
+    "ReportedMathSmall",
+    "ReportedMathLarge",
+    "SanityLow",
+    "SanityHigh",
+    "BaseLargeAccuracy",
+    "BaseSeedMean",
+    "NgramSize",
+    "JaccardThreshold",
+    "RatioThreshold",
+    "ContamExact",
+    "ContamNgram",
+    "ContamRatio",
+    "FinishedWrongBase",
+    "FinishedWrongFull",
+    "FinishedWrongLora",
+    "FinishedWrongChangeFull",
+    "FinishedWrongChangeLora",
+    "BudgetBaseAtEight",
+    "BudgetBaseAtSixteen",
+    "BudgetFullAtEight",
+    "BudgetFullAtSixteen",
+    "BudgetLoraAtEight",
+    "BudgetLoraAtSixteen",
+    "BudgetGainFull",
+    "BudgetGainLora",
+    "TruncationShareLora",
+    "TruncationShareLoraLow",
+    "TruncationShareLoraHigh",
+    *(f"Single{m}{s}" for m in RUNS.values() for s in ("", "Low", "High")),
+    "SigmaRunFull",
+    "SigmaRunLora",
+    "NondetDiffFull",
+    "NondetDiffLora",
+    "NondetRawFull",
+    "NondetRawLora",
+    *(
+        f"Quant{g}{c}"
+        for g in ("Pre", "Post")
+        for c in ("Variants", "LongWorse", "Undetermined", "ShortWorse")
+    ),
+    "QuantLongFloorLow",
+    "QuantLongFloorHigh",
+    *(
+        f"QuantRel{m}{s}{t}"
+        for m in MODELS.values()
+        for s in QUOTED.values()
+        for t in TERCILES.values()
+    ),
+    *(f"NllAwq{m}{w}" for m in MODELS.values() for w in ("First", "Last")),
+    *(f"NllSlope{s}{m}" for s in QUOTED.values() for m in MODELS.values()),
+    *(f"KvCalMinusKv{m}" for m in MODELS.values()),
+    "PodDiff",
+    "VllmVersion",
+    "LigerVersion",
+)
+
+
+def is_posthoc(row: Mapping[str, str]) -> bool:
+    return row["scheme"] in POSTHOC_SCHEMES
+
+
+def one_decimal(value: float) -> str:
+    """One decimal, halves rounded up as in the tables: 1.15 is 1.2, not 1.1."""
+    exact = Decimal(repr(round(value, 9)))
+    return str(exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def reference(analysis: Path) -> dict[str, str]:
+    rows = [r for r in tex._optional(analysis / "summary.csv") if r["benchmark"] == "math500"]
+    made = {
+        "ReportedMathSmall": one_decimal(REPORTED_MATH["0.5b"]),
+        "ReportedMathLarge": one_decimal(REPORTED_MATH["1.5b"]),
+        "SanityLow": f"{SANITY_BAND[0]:.0f}",
+        "SanityHigh": f"{SANITY_BAND[1]:.0f}",
+    }
+    evaluations = [float(r["accuracy"]) for r in rows if r["model_id"] == "base-0.5b"]
+    if evaluations:
+        made["BaseSeedMean"] = tex.points(str(sum(evaluations) / len(evaluations)))
+    large = [r for r in rows if r["model_id"] == "base-1.5b" and r["eval_seed"] == "0"]
+    if large:
+        made["BaseLargeAccuracy"] = tex.points(large[0]["accuracy"])
+    return made
+
+
+def contamination(results: Path) -> dict[str, str]:
+    from src.data.contamination import JACCARD_THRESHOLD, NGRAM, RATIO_THRESHOLD
+
+    made = {
+        "NgramSize": str(NGRAM),
+        "JaccardThreshold": f"{JACCARD_THRESHOLD:.1f}",
+        "RatioThreshold": f"{RATIO_THRESHOLD:.0f}",
+    }
+    path = Path(results) / "data/summary.json"
+    if path.exists():
+        found = json.loads(path.read_text(encoding="utf-8"))["contaminated"]
+        for rule in ("exact", "ngram", "ratio"):
+            made[f"Contam{rule.capitalize()}"] = str(found.get(rule, 0))
+    return made
+
+
+def outcomes(analysis: Path) -> dict[str, str]:
+    """Where the responses of the trained models fall, and the accuracy within a budget."""
+    made: dict[str, str] = {}
+    wrong = {
+        r["group"]: float(r["share"])
+        for r in tex._optional(analysis / "outcomes.csv")
+        if r["category"] == "finished_wrong"
+    }
+    for group, title in (("base", "Base"), ("full", "Full"), ("lora", "Lora")):
+        if group in wrong:
+            made[f"FinishedWrong{title}"] = tex.points(str(wrong[group]))
+            if group != "base" and "base" in wrong:
+                made[f"FinishedWrongChange{title}"] = tex.signed(str(wrong[group] - wrong["base"]))
+    budget = {(r["group"], int(r["budget"])): float(r["accuracy"]) for r in budget_rows(analysis)}
+    for group, title in (("base", "Base"), ("full", "Full"), ("lora", "Lora")):
+        for size, word in ((8192, "Eight"), (16384, "Sixteen")):
+            if (group, size) in budget:
+                made[f"Budget{title}At{word}"] = tex.points(str(budget[group, size]))
+        if group != "base" and (group, 8192) in budget:
+            gain = budget[group, 16384] - budget[group, 8192]
+            made[f"BudgetGain{title}"] = tex.points(str(gain))
+    values = {r["name"]: r["value"] for r in tex._optional(analysis / "values.csv")}
+    for suffix in ("", "_low", "_high"):
+        name = f"truncation_share_lora{suffix}"
+        if name in values:
+            made[f"TruncationShareLora{suffix.title().replace('_', '')}"] = tex.plain(2)(
+                values[name]
+            )
+    return made
+
+
+def budget_rows(analysis: Path) -> list[dict[str, str]]:
+    return [r for r in tex._optional(analysis / "budget.csv") if r["group"]]
+
+
+def single_runs(analysis: Path) -> dict[str, str]:
+    """Question-level bootstrap interval of one run of each type (as in Table 2)."""
+    made = {}
+    for r in tex._optional(analysis / "summary.csv"):
+        title = RUNS.get(r["model_id"])
+        if title and r["benchmark"] == "math500" and r["eval_seed"] == "0":
+            made[f"Single{title}"] = tex.signed(r["delta"])
+            made[f"Single{title}Low"] = tex.signed(r["delta_low"])
+            made[f"Single{title}High"] = tex.signed(r["delta_high"])
+    return made
+
+
+def run_spread(analysis: Path) -> dict[str, str]:
+    """Standard deviation between the six runs of a type, in points: ratio times noise."""
+    noise = {r["method"]: float(r["used_sd"]) for r in tex._optional(analysis / "noise.csv")}
+    made = {}
+    for r in tex._optional(analysis / "sigma_ratio.csv"):
+        if r["method"] in noise:
+            made[f"SigmaRun{r['method'].title()}"] = one_decimal(
+                100 * float(r["ratio"]) * noise[r["method"]]
+            )
+    return made
+
+
+def nondeterminism(analysis: Path) -> dict[str, tuple[float, float]]:
+    """Per type: difference of a run and its repeat, and the estimate before clipping.
+
+    Both in points; the estimate is (difference squared over two) minus the variance of the
+    evaluation noise, which `eval.stats.nondeterminism_variance` clips at zero.
+    """
+    accuracy = {
+        r["model_id"]: float(r["accuracy"])
+        for r in tex._optional(analysis / "summary.csv")
+        if r["benchmark"] == "math500" and r["eval_seed"] == "0"
+    }
+    noise = {r["method"]: float(r["used_sd"]) for r in tex._optional(analysis / "noise.csv")}
+    made = {}
+    for method in ("full", "lora"):
+        first, repeat = accuracy.get(f"{method}-d1-t1"), accuracy.get(f"{method}-d1-t1-repeat")
+        if first is not None and repeat is not None and method in noise:
+            difference = 100 * abs(first - repeat)
+            made[method] = (difference, difference**2 / 2 - (100 * noise[method]) ** 2)
+    return made
+
+
+def repeats(analysis: Path) -> dict[str, str]:
+    made = {}
+    for method, (difference, raw) in nondeterminism(analysis).items():
+        made[f"NondetDiff{method.title()}"] = one_decimal(difference)
+        made[f"NondetRaw{method.title()}"] = f"{raw:+.2f}"
+    return made
+
+
+def counts(rows: Sequence[Mapping[str, str]]) -> dict[str, int]:
+    low = [float(r["long_minus_short_low"]) for r in rows]
+    high = [float(r["long_minus_short_high"]) for r in rows]
+    return {
+        "Variants": len(rows),
+        "LongWorse": sum(h < 0 for h in high),
+        "ShortWorse": sum(v > 0 for v in low),
+        "Undetermined": sum(a <= 0 <= b for a, b in zip(low, high, strict=True)),
+    }
+
+
+def quantization(analysis: Path, results: Path) -> dict[str, str]:
+    rows = tex._optional(analysis / "quantization_accuracy.csv")
+    made: dict[str, str] = {}
+    if rows:
+        groups = {
+            "Pre": [r for r in rows if not is_posthoc(r)],
+            "Post": [r for r in rows if is_posthoc(r)],
+        }
+        for group, chosen in groups.items():
+            made |= {f"Quant{group}{k}": str(v) for k, v in counts(chosen).items()}
+        floor = [float(r["bf16_long"]) for r in rows]
+        made["QuantLongFloorLow"] = tex.points(str(min(floor)))
+        made["QuantLongFloorHigh"] = tex.points(str(max(floor)))
+        change = {(r["model_id"], r["scheme"]): float(r["delta"]) for r in rows}
+        for model, title in MODELS.items():
+            if (model, "fp8kvcal") in change and (model, "fp8kv") in change:
+                gap = change[model, "fp8kvcal"] - change[model, "fp8kv"]
+                made[f"KvCalMinusKv{title}"] = tex.signed(str(gap))
+    for r in tex._optional(analysis / "quantization_terciles.csv"):
+        scheme, model = QUOTED.get(r["scheme"]), MODELS.get(r["model_id"])
+        if scheme and model:
+            made[f"QuantRel{model}{scheme}{TERCILES[r['tercile']]}"] = (
+                f"{100 * float(r['relative_change']):+.0f}"
+            )
+    made |= nll_differences(analysis)
+    accuracy = {
+        (r["model_id"], r["scheme"]): float(r["accuracy"])
+        for r in tex._optional(Path(results) / "system/quantization.csv")
+    }
+    if ("base-0.5b", "bf16") in accuracy and ("base-0.5b-recheck", "bf16") in accuracy:
+        gap = accuracy["base-0.5b", "bf16"] - accuracy["base-0.5b-recheck", "bf16"]
+        made["PodDiff"] = one_decimal(100 * abs(gap))
+    return made
+
+
+def nll_differences(analysis: Path) -> dict[str, str]:
+    """NLL of a quantized variant minus bf16, by response position: ends and slope.
+
+    The slope is a least-squares line over the position bins, in NLL per 1,024 tokens.
+    """
+    curves: dict[str, dict[int, float]] = {}
+    for r in tex._optional(analysis / "quantization_nll.csv"):
+        curves.setdefault(r["model_id"], {})[int(r["position_from"])] = float(r["mean_nll"])
+    made = {}
+    for model, title in MODELS.items():
+        reference = curves.get(f"{model}.bf16")
+        for scheme, short in QUOTED.items():
+            variant = curves.get(f"{model}.{scheme}")
+            if not reference or not variant:
+                continue
+            positions = sorted(set(reference) & set(variant))
+            gap = [variant[p] - reference[p] for p in positions]
+            slope = np.polyfit(np.array(positions) / 1024, gap, 1)[0]
+            slope = round(float(slope), 4) + 0.0  # no negative zero
+            made[f"NllSlope{short}{title}"] = f"{slope:+.4f}"
+            if scheme == "awq":
+                made[f"NllAwq{title}First"] = f"{gap[0]:.3f}"
+                made[f"NllAwq{title}Last"] = f"{gap[-1]:.3f}"
+    return made
+
+
+def versions(root: Path) -> dict[str, str]:
+    made = {}
+    for name, file, package in (
+        ("VllmVersion", "requirements-vllm.lock", "vllm"),
+        ("LigerVersion", "requirements-gpu.lock", "liger-kernel"),
+    ):
+        path = Path(root) / file
+        if path.exists():
+            found = re.search(rf"(?m)^{package}==([\w.]+)", path.read_text(encoding="utf-8"))
+            if found:
+                made[name] = found[1]
+    return made
+
+
+def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
+    values = dict.fromkeys(NAMES, tex.MISSING)
+    for part in (
+        reference(analysis),
+        contamination(results),
+        outcomes(analysis),
+        single_runs(analysis),
+        run_spread(analysis),
+        repeats(analysis),
+        quantization(analysis, results),
+        versions(root),
+    ):
+        values |= part
+    return values
+
+
+# ---------------------------------------------------------------------------- tables
+
+
+def terciles_table(analysis: Path) -> str:
+    """Relative change in accuracy of each length tercile under quantization (post-hoc)."""
+    body = []
+    for r in tex._optional(analysis / "quantization_terciles.csv"):
+        if r["tercile"] == "short":
+            body.append([tex.escape(r["model_id"]), tex.escape(tex.posthoc(r["scheme"]))])
+            body[-1] += [""] * 3
+        cell = f"{100 * float(r['relative_change']):+.0f}"
+        low, high = (f"{100 * float(r[f'relative_{n}']):+.0f}" for n in ("low", "high"))
+        body[-1][2 + list(TERCILES).index(r["tercile"])] = f"{cell} [{low}, {high}]"
+    header = [
+        "Model",
+        "Scheme",
+        *(tex.head(title, r"change (\%) {[95\% CI]}") for title in TERCILES.values()),
+    ]
+    return tex.table(header, body, "llrrr")
+
+
+def terciles_note(analysis: Path) -> str:
+    """How the table is made, and the bf16 accuracy each tercile starts from."""
+    start: dict[str, dict[str, float]] = {}
+    for r in tex._optional(analysis / "quantization_terciles.csv"):
+        start.setdefault(r["model_id"], {})[r["tercile"]] = float(r["bf16"])
+    text = (
+        "Post-hoc. Change in accuracy of each third of the questions (by bf16 response length) "
+        "divided by its bf16 accuracy, with a bootstrap interval over the questions of that "
+        "third. bf16 accuracy (\\%) of the short, middle and long third: "
+    )
+    text += "; ".join(
+        f"{tex.escape(model)} "
+        + ", ".join(tex.points(str(accuracy[t])) for t in TERCILES if t in accuracy)
+        for model, accuracy in start.items()
+    )
+    return text + ".\n"
+
+
+def quantization_note(analysis: Path) -> str:
+    """Note of the accuracy table: the rule, and its counts for the two groups of rows."""
+    rows = tex._optional(analysis / "quantization_accuracy.csv")
+    text = (
+        "Change: accuracy against the bf16 model of the same type. Long $-$ short: accuracy "
+        "change of the longest minus the shortest third of questions (by bf16 response "
+        "length). Short and long bf16: accuracy of those thirds in bf16. "
+    )
+    if not rows:
+        return text + "\n"
+    text += (
+        "The preregistered rule supports the hypothesis for a row if the long $-$ short "
+        "interval lies below zero. "
+    )
+    for label, chosen in (
+        ("Preregistered rows", [r for r in rows if not is_posthoc(r)]),
+        ("Rows marked post-hoc", [r for r in rows if is_posthoc(r)]),
+    ):
+        n = counts(chosen)
+        text += (
+            f"{label} ({n['Variants']}): interval below zero in {n['LongWorse']}, includes "
+            f"zero in {n['Undetermined']}, above zero in {n['ShortWorse']}. "
+        )
+    return text.rstrip() + "\n"
+
+
+def variance_note(analysis: Path) -> str:
+    """Definition of the repeat-pair estimate and why it is zero."""
+    spread = nondeterminism(analysis)
+    noise = {r["method"]: float(r["used_sd"]) for r in tex._optional(analysis / "noise.csv")}
+    text = (
+        "Components are variances in points$^2$; an estimate below zero is set to zero. "
+        "Repeat pair: nondeterminism is the squared difference between a run and its repeat "
+        "(same data, seed and settings), divided by two, minus the variance of the evaluation "
+        "noise, from one pair per type (one degree of freedom); it includes differences between "
+        "machines."
+    )
+    if spread:
+        text += " Run and repeat differ by " + " and ".join(
+            f"{one_decimal(d)} points ({tex.escape(m)})" for m, (d, _) in spread.items()
+        )
+        text += (
+            f", against an evaluation noise of {one_decimal(100 * max(noise.values()))} points "
+            "(standard deviation); the unclipped estimates are "
+            + " and ".join(f"{raw:+.2f} ({tex.escape(m)})" for m, (_, raw) in spread.items())
+            + ", so the zero is a clipped estimate: the repeats differ by less than evaluation "
+            "noise alone would produce, and one pair per type cannot separate nondeterminism "
+            "from it."
+        )
+    return text + "\n"

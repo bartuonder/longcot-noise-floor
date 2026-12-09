@@ -26,7 +26,11 @@ def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     assert "Weights" not in body and "KV pool" not in body  # these are in the serving table
     assert "pod_id" not in body and "gpu" not in body.lower().split("\\midrule")[0]
     rows = read_csv(SYSTEM / "quantization.csv")
-    assert all(pod in note for pod in {r["pod_id"] for r in rows})
+    # The pods are named in the note of the serving table, the price in this one.
+    assert all(pod not in note for pod in {r["pod_id"] for r in rows})
+    assert r"\$0.89 per hour" in note and "tab:system_quantization_serving" in note
+    _, serving_note = system.system_table(SYSTEM / "quantization.csv", "quantization_serving")
+    assert all(pod in serving_note for pod in {r["pod_id"] for r in rows})
     assert "30.3" in body and "0.303" not in body  # accuracy is shown in percent
     _, single = system.system_table(SYSTEM / "throughput.csv")
     assert single.count("Pod:") == 1 and "steps: 22" in single
@@ -89,8 +93,15 @@ def test_cost_and_quantization_macros_summarise_the_analysis_tables():
     values = tex.derived(REPO / "results" / "analysis")
     assert float(values["CostRatioLow"]) > 1
     assert float(values["CostRatioLow"]) <= float(values["CostRatioHigh"])
-    parts = [int(values[n]) for n in ("QuantLongWorse", "QuantShortWorse", "QuantUndetermined")]
-    assert sum(parts) == int(values["QuantVariants"])
+    from scripts.report import detail
+
+    made = detail.quantization(REPO / "results" / "analysis", REPO / "results")
+    for group in ("Pre", "Post"):
+        names = ("LongWorse", "ShortWorse", "Undetermined")
+        assert sum(int(made[f"Quant{group}{n}"]) for n in names) == int(
+            made[f"Quant{group}Variants"]
+        )
+    assert (made["QuantPreVariants"], made["QuantPostVariants"]) == ("9", "3")
     assert re.fullmatch(r"[-+]\d+\.\d \[[-+]\d+\.\d, [-+]\d+\.\d\]", values["QuantBaseAwq"])
 
 

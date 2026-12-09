@@ -1,0 +1,219 @@
+"""Numbers behind the detailed statements of the paper, and the records they rely on."""
+
+import csv
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from eval.reference import REPORTED_MATH, SANITY_BAND
+from scripts.report import detail, system
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def write(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def quantization_rows() -> list[dict]:
+    rows = []
+    for model in ("base-0.5b", "lora-d1-t1", "full-d1-t1"):
+        for scheme, (low, high) in {
+            "fp8": (-0.01, 0.02),
+            "fp8kv": (0.01, 0.05),
+            "awq": (0.02, 0.06),
+            "fp8kvcal": (0.02, 0.07),
+        }.items():
+            rows.append(
+                {
+                    "model_id": model,
+                    "scheme": scheme,
+                    "delta": -0.05 if scheme == "awq" else -0.01,
+                    "long_minus_short": 0.03,
+                    "long_minus_short_low": low,
+                    "long_minus_short_high": high,
+                    "bf16_short": 0.5,
+                    "bf16_long": 0.1 if model == "base-0.5b" else 0.02,
+                }
+            )
+    return rows
+
+
+def test_liger_chunks_follow_from_the_ratio_of_vocabulary_to_hidden_size():
+    assert system.liger_chunks(2048, 151_936, 896) == (16, 128)
+    assert system.liger_chunks(16384, 151_936, 896) == (128, 128)
+
+
+def test_preregistered_and_post_hoc_rows_are_counted_apart(tmp_path):
+    write(tmp_path / "quantization_accuracy.csv", quantization_rows())
+    made = detail.quantization(tmp_path, tmp_path)
+    assert (made["QuantPreVariants"], made["QuantPostVariants"]) == ("9", "3")
+    # fp8 includes zero, the other preregistered schemes lie above it; the post-hoc one too.
+    assert (made["QuantPreUndetermined"], made["QuantPreShortWorse"]) == ("3", "6")
+    assert (made["QuantPostUndetermined"], made["QuantPostShortWorse"]) == ("0", "3")
+    assert made["QuantPreLongWorse"] == made["QuantPostLongWorse"] == "0"
+    assert (made["QuantLongFloorLow"], made["QuantLongFloorHigh"]) == ("2.0", "10.0")
+    note = detail.quantization_note(tmp_path)
+    assert (
+        "Preregistered rows (9): interval below zero in 0, includes zero in 3, above zero" in note
+    )
+    assert "Rows marked post-hoc (3): interval below zero in 0, includes zero in 0" in note
+
+
+def test_repeat_pair_estimates_are_reported_before_clipping(tmp_path):
+    summary = [
+        {"model_id": m, "benchmark": "math500", "eval_seed": "0", "accuracy": a}
+        for m, a in (
+            ("full-d1-t1", 0.1475),
+            ("full-d1-t1-repeat", 0.136),
+            ("lora-d1-t1", 0.1385),
+            ("lora-d1-t1-repeat", 0.1445),
+        )
+    ]
+    write(tmp_path / "summary.csv", summary)
+    write(
+        tmp_path / "noise.csv",
+        [{"method": m, "used_sd": 0.0115} for m in ("full", "lora")],
+    )
+    found = detail.nondeterminism(tmp_path)
+    assert found["full"][0] == pytest.approx(1.15)
+    assert found["full"][1] == pytest.approx(1.15**2 / 2 - 1.15**2)
+    assert found["full"][1] < 0 and found["lora"][1] < 0
+    made = detail.repeats(tmp_path)
+    assert made["NondetDiffLora"] == "0.6" and made["NondetRawFull"].startswith("-")
+    assert "clipped" in detail.variance_note(tmp_path)
+
+
+def test_relative_loss_table_and_nll_slopes(tmp_path):
+    rows = []
+    for model, short, long in (("base-0.5b", -0.4, -0.5), ("lora-d1-t1", -0.6, -0.5)):
+        for scheme in ("awq", "fp8kv"):
+            for name, change in (("short", short), ("middle", -0.3), ("long", long)):
+                rows.append(
+                    {
+                        "model_id": model,
+                        "scheme": scheme,
+                        "tercile": name,
+                        "questions": 166,
+                        "bf16": 0.5,
+                        "quantized": 0.3,
+                        "relative_change": change,
+                        "relative_low": change - 0.1,
+                        "relative_high": change + 0.1,
+                    }
+                )
+    write(tmp_path / "quantization_terciles.csv", rows)
+    made = detail.quantization(tmp_path, tmp_path)
+    assert made["QuantRelBaseAwqShort"] == "-40" and made["QuantRelLoraKvLong"] == "-50"
+    table = detail.terciles_table(tmp_path)
+    assert "-40 [-50, -30]" in table and table.count(" \\\\\n") == 1 + 4
+    nll = []
+    for model, gap in (("base-0.5b", 0.01), ("lora-d1-t1", 0.0)):
+        for position in range(0, 4096, 1024):
+            nll.append(
+                {
+                    "model_id": f"{model}.bf16",
+                    "position_from": position,
+                    "mean_nll": 1.0,
+                }
+            )
+            nll.append(
+                {
+                    "model_id": f"{model}.awq",
+                    "position_from": position,
+                    "mean_nll": 1.1 + gap * position / 1024,
+                }
+            )
+    write(tmp_path / "quantization_nll.csv", nll)
+    made = detail.nll_differences(tmp_path)
+    assert made["NllSlopeAwqBase"] == "+0.0100" and made["NllSlopeAwqLora"] == "+0.0000"
+    assert (made["NllAwqBaseFirst"], made["NllAwqBaseLast"]) == ("0.100", "0.130")
+
+
+def test_outcomes_and_budgets_come_from_the_analysis_tables(tmp_path):
+    outcomes = [
+        {"group": g, "category": "finished_wrong", "share": s}
+        for g, s in (("base", 0.6), ("full", 0.5), ("lora", 0.4))
+    ]
+    write(tmp_path / "outcomes.csv", outcomes)
+    budget = [
+        {"group": g, "budget": b, "accuracy": a}
+        for g, values in (("base", (0.3, 0.3)), ("full", (0.12, 0.13)), ("lora", (0.12, 0.125)))
+        for b, a in zip((8192, 16384), values, strict=True)
+    ]
+    write(tmp_path / "budget.csv", budget)
+    write(
+        tmp_path / "values.csv",
+        [{"name": "truncation_share_lora", "value": 2.04}, {"name": "x", "value": 1}],
+    )
+    made = detail.outcomes(tmp_path)
+    assert made["FinishedWrongChangeLora"] == "-20.0" and made["BudgetGainFull"] == "1.0"
+    assert made["BudgetBaseAtEight"] == made["BudgetBaseAtSixteen"] == "30.0"
+    assert made["TruncationShareLora"] == "2.04"
+
+
+def test_reference_values_are_in_the_records():
+    verification = (REPO / "docs/verification.md").read_text(encoding="utf-8")
+    prereg = (REPO / "docs/prereg.md").read_text(encoding="utf-8")
+    assert f"{REPORTED_MATH['0.5b']}" in verification and f"{REPORTED_MATH['1.5b']}" in verification
+    band = f"between {SANITY_BAND[0]:.0f} and {SANITY_BAND[1]:.0f} points"
+    assert band in prereg
+
+
+def test_versions_are_read_from_the_pinned_requirements():
+    made = detail.versions(REPO)
+    assert made["VllmVersion"] == "0.11.0" and made["LigerVersion"] == "0.6.2"
+
+
+def test_contamination_macros_use_the_code_constants(tmp_path):
+    made = detail.contamination(REPO / "results")
+    assert made["NgramSize"] == "5" and made["RatioThreshold"] == "90"
+    assert all(made[f"Contam{r}"].isdigit() for r in ("Exact", "Ngram", "Ratio"))
+
+
+def test_the_price_note_names_the_ledger_price(tmp_path):
+    write(tmp_path / "cost_ledger.csv", [{"pod_id": "a", "price_per_hour": "0.89"}])
+    note = system.price_note(tmp_path, [{"pod_id": "a"}, {"pod_id": "a"}])
+    assert r"\$0.89 per hour" in note and "cost" in note
+    assert system.price_note(tmp_path, [{"pod_id": "unknown"}]) == ""
+
+
+def test_the_main_quantization_table_leaves_pod_ids_to_the_appendix():
+    main, main_note = system.system_table(REPO / "results/system/quantization.csv", "quantization")
+    serving, serving_note = system.system_table(
+        REPO / "results/system/quantization.csv", "quantization_serving"
+    )
+    assert "Pods:" in main_note and "tab:system_quantization_serving" in main_note
+    assert r"\$" in main_note
+    assert "(base-0.5b" in serving_note and main
+
+
+def git(*args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def tags_available() -> bool:
+    try:
+        return "prereg-v1.3" in git("tag").split()
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+@pytest.mark.skipif(not tags_available(), reason="needs the git tags")
+def test_the_amendments_listed_in_the_appendix_match_the_git_tags():
+    text = (REPO / "docs/deviations.md").read_text(encoding="utf-8")
+    for tag in ("prereg-v1.1", "prereg-v1.2", "prereg-v1.3"):
+        commit = git("rev-list", "-n", "1", tag)
+        row = next(line for line in text.splitlines() if f"`{tag}`" in line and "`" in line[20:])
+        assert any(
+            f"`{short}`" in row for short in (commit[:7], git("rev-parse", "--short", commit))
+        ), tag
+        stamp = git("log", "-1", "--format=%ad", "--date=format:%Y-%m-%d %H:%M", tag + "^{commit}")
+        assert stamp in text, (tag, stamp)

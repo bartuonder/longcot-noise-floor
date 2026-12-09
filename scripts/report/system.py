@@ -186,6 +186,22 @@ def pod_note(rows: Sequence[Mapping[str, str]]) -> str:
     )
 
 
+def price_note(results: Path, rows: Sequence[Mapping[str, str]]) -> str:
+    """The price per hour behind a cost column, as recorded in the cost ledger."""
+    ledger = {r["pod_id"]: r["price_per_hour"] for r in read_csv(results / "cost_ledger.csv")}
+    prices = sorted({ledger[r["pod_id"]] for r in rows if r["pod_id"] in ledger}, key=float)
+    if not prices:
+        return ""
+    shown = [f"\\${float(p):.2f}" for p in prices]
+    price = shown[0] if len(shown) == 1 else f"{shown[0]} to {shown[-1]}"
+    return (
+        "Cost: price per hour of the pod times generation time, divided by the number of "
+        "correct answers, per 1,000; loading the model and idle time are not counted. Price "
+        f"assumed: {price} per hour, as recorded for these pods in the cost ledger "
+        "(\\texttt{results/cost\\_ledger.csv})"
+    )
+
+
 def column_head(title: str, align: str) -> str:
     """A title on two lines: where it says so, else before its unit in parentheses."""
     if "\n" in title:
@@ -247,7 +263,12 @@ def system_table(
     notes = [n for n in notes if n]
     if "gpu" in rows[0]:
         notes.append(gpu_note(rows))
-    if "pod_id" in rows[0]:
+    if spec == "quantization" and "pod_id" in rows[0]:
+        # The pods behind each row are listed with the serving table of the appendix.
+        if note := price_note(path.parent.parent, rows):
+            notes.append(note)
+        notes.append("Pods: see the note of Table~\\ref{tab:system_quantization_serving}")
+    elif "pod_id" in rows[0]:
         notes.append(pod_note(rows))
     return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), "; ".join(
         notes
@@ -348,9 +369,32 @@ def _compile(rows: list[dict[str, str]]) -> dict[str, str]:
     }
 
 
+def liger_chunks(tokens: int, vocab: int, hidden: int) -> tuple[int, int]:
+    """Chunk size and number of chunks of Liger's fused loss (liger-kernel 0.6.2).
+
+    Its rule: the chunk grows with the ratio of vocabulary to hidden size, so that the
+    logits of a chunk are as large as its input. Reproduced from the library source.
+    """
+
+    def cdiv(a: int, b: int) -> int:
+        return -(-a // b)
+
+    chunk = 1 << (cdiv(tokens, cdiv(vocab, hidden)) - 1).bit_length()
+    return chunk, cdiv(tokens, chunk)
+
+
 def _kernel(rows: list[dict[str, str]]) -> dict[str, str]:
-    long = str(max(int(r["length"]) for r in rows))
-    result = {"KernelLen": f"{int(long):,}"}
+    from bench.kernel import HIDDEN, VOCAB
+
+    lengths = [int(r["length"]) for r in rows]
+    long, short = str(max(lengths)), str(min(lengths))
+    result = {"KernelLen": f"{int(long):,}", "KernelShortLen": f"{int(short):,}"}
+    for method, title in (("naive", "Naive"), ("liger", "Liger")):
+        row = _one(rows, method=method, length=short, head_gradient="True")
+        result[f"Kernel{title}ShortMs"] = milliseconds(row["median_seconds"])
+    chunk, chunks = liger_chunks(int(short), VOCAB, HIDDEN)
+    result["LigerChunkShort"], result["LigerChunksShort"] = str(chunk), str(chunks)
+    result["LigerChunksLong"] = str(liger_chunks(int(long), VOCAB, HIDDEN)[1])
     for method, title in (
         ("naive", "Naive"),
         ("chunked_pytorch", "Chunked"),

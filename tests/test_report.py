@@ -112,7 +112,7 @@ def test_figures_tables_and_every_macro_are_produced(report):
     assert {"numbers.tex", "table_runs.tex", "deviations.tex", "system_throughput.tex"} <= made
     # The synthetic study has no quantization runs, so only their macros stay open.
     open_names = [name for name, value in values.items() if value == tex.MISSING]
-    assert not [name for name in open_names if not name.startswith("Quant")]
+    assert not [name for name in open_names if not name.startswith(("Quant", "Nll", "KvCal"))]
     assert all(re.fullmatch(r"[A-Za-z]+", name) for name in values)
 
 

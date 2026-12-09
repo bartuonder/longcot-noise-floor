@@ -312,18 +312,6 @@ def quantization_table(analysis: Path) -> str:
     return table(header, body, "llrrrr")
 
 
-def quantization_note(analysis: Path) -> str:
-    verdicts = {r["verdict"] for r in _optional(analysis / "quantization_accuracy.csv")}
-    text = (
-        "Change: accuracy against the bf16 model of the same type. Long $-$ short: accuracy "
-        "change of the longest minus the shortest third of questions (by bf16 response "
-        "length). Short and long bf16: accuracy of those thirds in bf16. "
-    )
-    if len(verdicts) == 1:
-        text += f"Preregistered verdict for every row: {escape(verdicts.pop())}."
-    return text + "\n"
-
-
 def nll_table(analysis: Path) -> str:
     """Variants as rows, response positions (first token of each bin) as columns."""
     variants: dict[str, dict[int, str]] = {}
@@ -353,6 +341,8 @@ NLL_NOTE = (
 
 
 def variance_table(analysis: Path) -> str:
+    from scripts.report import detail
+
     body = []
     for r in _optional(analysis / "variance.csv"):
         # Variances of fractions become variances in points squared.
@@ -361,6 +351,10 @@ def variance_table(analysis: Path) -> str:
             cell += (
                 f" [{1e4 * float(r['variance_low']):.2f}, {1e4 * float(r['variance_high']):.2f}]"
             )
+        if r["estimator"] == "repeat_pair":
+            raw = detail.nondeterminism(analysis).get(r["method"])
+            if raw and raw[1] < 0:
+                cell += f" (unclipped {raw[1]:+.2f})"
         body.append([escape(r["method"]), escape(r["estimator"]), escape(r["component"]), cell])
     return table(["Type", "Estimator", "Component", r"Variance (points$^2$)"], body, "lllr")
 
@@ -383,7 +377,7 @@ def marked(row: dict[str, str]) -> dict[str, str]:
     return {**row, "model_id": f"{row['model_id']} (post-hoc)"}
 
 
-SHORT_CELL = 12
+SHORT_CELL = 17
 
 
 def wrapped_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
@@ -418,8 +412,9 @@ RULE_VERDICTS = {
     "RQ2": r"\VerdictTwo{}",
     "RQ3": r"\VerdictThree{}",
     "RQ4": r"\VerdictFour{}",
-    "RQ5": r"(a) \VerdictFiveCost{}. (b) Supported for \QuantLongWorse{} of "
-    r"\QuantVariants{} variants.",
+    "RQ5": r"(a) \VerdictFiveCost{}. (b) Supported for \QuantPreLongWorse{} of "
+    r"\QuantPreVariants{} preregistered variants (and \QuantPostLongWorse{} of "
+    r"\QuantPostVariants{} post-hoc).",
     "RQ6": r"\VerdictSix{}",
 }
 
@@ -446,9 +441,9 @@ def rules_table(prereg: Path) -> str:
         name = heading.split(".")[0].split()[0]
         rows.append([name, rule_text(STATISTICS[name]), rule_text(rule), RULE_VERDICTS[name]])
     align = (
-        r"l>{\hsize=0.7\hsize\raggedright\arraybackslash}X"
-        r">{\hsize=1.9\hsize\raggedright\arraybackslash}X"
-        r">{\hsize=0.4\hsize\raggedright\arraybackslash}X"
+        r"l>{\hsize=0.6\hsize\raggedright\arraybackslash}X"
+        r">{\hsize=1.6\hsize\raggedright\arraybackslash}X"
+        r">{\hsize=0.8\hsize\raggedright\arraybackslash}X"
     )
     lines = [rf"\footnotesize\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [r"RQ & Statistic & Decision rule (preregistration) & Verdict \\", r"\midrule"]
@@ -476,7 +471,7 @@ def readme_results(values: Mapping[str, str]) -> str:
         (
             "RQ2 run-to-run variation",
             v["VerdictTwo"],
-            f"spread over noise: full "
+            f"ratio of run-to-run spread to evaluation noise: full "
             f"{span('SigmaRatioFull')}, LoRA {span('SigmaRatioLora')}; share of reversed "
             f"pairs, LoRA against full: {v['ReversalLoraFull']}",
         ),
@@ -488,7 +483,8 @@ def readme_results(values: Mapping[str, str]) -> str:
         (
             "RQ4 truncation",
             v["VerdictFour"],
-            f"truncation share of the loss {span('TruncationShare')}",
+            f"truncation share of the loss {span('TruncationShare')} (an accounting of where "
+            "the wrong answers fall, not a test of longer budgets)",
         ),
         (
             "RQ5 cost per correct answer",
@@ -497,7 +493,9 @@ def readme_results(values: Mapping[str, str]) -> str:
         ),
         (
             "RQ5 quantization and length",
-            f"supported for {v['QuantLongWorse']} of {v['QuantVariants']} variants",
+            f"supported for {v['QuantPreLongWorse']} of {v['QuantPreVariants']} "
+            f"preregistered variants (and {v['QuantPostLongWorse']} of "
+            f"{v['QuantPostVariants']} post-hoc)",
             f"4-bit AWQ, base model: {v['QuantBaseAwq']} points",
         ),
         ("RQ6 1.5B (one run)", v["VerdictSix"], f"{span('DeltaLarge')} points"),
@@ -587,10 +585,6 @@ DERIVED_NAMES = (
     "TrainedTokensPerCorrectHigh",
     "CostRatioLow",
     "CostRatioHigh",
-    "QuantVariants",
-    "QuantLongWorse",
-    "QuantShortWorse",
-    "QuantUndetermined",
     *(f"Quant{m}{s}" for m in QUANT_MODELS.values() for s in QUANT_SCHEMES.values()),
 )
 
@@ -675,22 +669,12 @@ def derived(analysis: Path) -> dict[str, str]:
         if model and scheme:
             low, high = signed(r["delta_low"]), signed(r["delta_high"])
             values[f"Quant{model}{scheme}"] = f"{signed(r['delta'])} [{low}, {high}]"
-    if quant:
-        values["QuantVariants"] = str(len(quant))
-        values["QuantLongWorse"] = str(sum(float(r["long_minus_short_high"]) < 0 for r in quant))
-        values["QuantShortWorse"] = str(sum(float(r["long_minus_short_low"]) > 0 for r in quant))
-        values["QuantUndetermined"] = str(
-            sum(
-                float(r["long_minus_short_low"]) <= 0 <= float(r["long_minus_short_high"])
-                for r in quant
-            )
-        )
     return values
 
 
 def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str]:
     """Write numbers.tex, the tables and the deviations appendix into `out`."""
-    from scripts.report import system
+    from scripts.report import detail, system
 
     analysis, out = Path(analysis), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -699,6 +683,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     values |= system.macros(Path(results))
     values |= settings(Path(docs).parent / "configs/train")
     values |= validation_macros(analysis, int(values["Epochs"]))
+    values |= detail.macros(analysis, Path(results), Path(docs).parent)
     lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in sorted(values.items())]
     atomic_write_text(out / "numbers.tex", "\n".join(lines) + "\n")
     tables = {
@@ -709,10 +694,16 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "nll": nll_table,
         "variance": variance_table,
         "reversal": reversal_table,
+        "quantization_terciles": detail.terciles_table,
     }
     for name, make in tables.items():
         atomic_write_text(out / f"table_{name}.tex", make(analysis))
-    notes = {"quantization_accuracy": quantization_note(analysis), "nll": NLL_NOTE}
+    notes = {
+        "quantization_accuracy": detail.quantization_note(analysis),
+        "quantization_terciles": detail.terciles_note(analysis),
+        "variance": detail.variance_note(analysis),
+        "nll": NLL_NOTE,
+    }
     for name, note in notes.items():
         atomic_write_text(out / f"table_{name}-note.tex", note)
     for stale in out.glob("system_*.tex"):
@@ -730,10 +721,10 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
 
 def used_macros(source: str) -> set[str]:
     """Names of generated macros a LaTeX source refers to."""
-    from scripts.report import system
+    from scripts.report import detail, system
 
     names = set(VALUE_MACROS) | set(VERDICT_MACROS) | set(DATA_MACROS) | set(SETTING_MACROS)
-    names |= set(DERIVED_NAMES) | set(system.NAMES)
+    names |= set(DERIVED_NAMES) | set(system.NAMES) | set(detail.NAMES)
     names |= {f"{m}Noise{t}" for m in ("Analytic", "Measured") for t in ("Full", "Lora")}
     names |= {f"SigmaRatio{t}{m}" for t in ("Full", "Lora") for m in ("", "Low", "High")}
     return {m for m in re.findall(r"\\([A-Za-z]+)", source) if m in names}
