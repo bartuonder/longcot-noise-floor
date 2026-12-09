@@ -17,6 +17,7 @@ from eval.generate import Generator
 from eval.metrics import summarize
 from eval.runner import build_requests, generate_to_jsonl, read_rows, write_graded
 from scripts.tables import append_row, write_csv
+from serve.kv_scales import apply_kv_scales
 from src.common.logs import setup_logging
 from src.common.meta import finish_meta, hardware, start_meta
 from src.data.template import encode_prompt, template_hash
@@ -27,6 +28,7 @@ SCHEMES: dict[str, dict[str, Any]] = {
     "bf16": {},
     "fp8": {},
     "fp8kv": {"kv_cache_dtype": "fp8"},
+    "fp8kvcal": {"kv_cache_dtype": "fp8"},
     "awq": {},
 }
 # Prompt log probabilities take (tokens in a prefill step) x vocabulary x 4 bytes
@@ -141,6 +143,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         seeds={"eval_base": 0},
         data_hashes={"math500": BENCHMARKS["math500"].revision},
     )
+    if args.scheme == "fp8kvcal":
+        apply_kv_scales()
     generator = VLLMGenerator(args.model, revision=args.revision, **ENGINE, **SCHEMES[args.scheme])
     evaluate_variant(
         generator,

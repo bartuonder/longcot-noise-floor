@@ -14,7 +14,7 @@ from eval.benchmarks import Question
 from eval.generate import Completion, StubGenerator
 from scripts.report.runs import find_evaluations
 from scripts.tables import read_csv
-from serve import evaluate, quant_report, quantize
+from serve import evaluate, kv_scales, quant_report, quantize
 from src.train.data import Example
 
 
@@ -111,3 +111,26 @@ def test_quant_environment_modules_import_without_optional_packages():
         command, cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=300
     )
     assert done.returncode == 0, done.stderr[-2000:]
+
+
+def test_calibrated_kv_scales_are_applied_around_the_attention_kernel():
+    import torch
+
+    seen = []
+
+    def forward(impl, layer, query, key, value, kv_cache, metadata, output=None):
+        seen.append(impl.scale)
+        return torch.ones(3, 2) if output is None else output
+
+    impl = SimpleNamespace(scale=0.5, kv_cache_dtype="fp8")
+    layer = SimpleNamespace(_k_scale_float=0.25, _v_scale_float=0.1, _v_scale=torch.tensor(0.1))
+    metadata = SimpleNamespace(num_actual_tokens=2)
+    wrapped = kv_scales.descaled(forward)
+
+    out = wrapped(impl, layer, None, None, None, None, metadata)
+    assert seen == [0.125] and impl.scale == 0.5
+    assert out[:2].eq(torch.tensor(0.1)).all() and out[2:].eq(1).all()
+
+    impl.kv_cache_dtype = "auto"
+    assert wrapped(impl, layer, None, None, None, None, metadata).eq(1).all()
+    assert seen[-1] == 0.5
