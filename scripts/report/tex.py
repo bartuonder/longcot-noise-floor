@@ -240,7 +240,8 @@ def runs_table(analysis: Path) -> str:
         head("Unfin.", r"(\%)"),
         head("Loop", r"(\%)"),
     ]
-    return table(header, body, "lrrrrr")
+    # More space before the two rate columns, so that their titles do not run together.
+    return table(header, body, r"lrrr@{\hspace{1.2em}}r@{\hspace{1.2em}}r")
 
 
 def benchmarks_table(analysis: Path) -> str:
@@ -454,6 +455,79 @@ def rules_table(prereg: Path) -> str:
     lines += [" & ".join(row) + r" \\" for row in rows]
     lines += [r"\bottomrule", r"\end{tabularx}", ""]
     return "\n".join(lines)
+
+
+README_START, README_END = "<!-- results:start -->", "<!-- results:end -->"
+
+
+def readme_results(values: Mapping[str, str]) -> str:
+    """The results table of the README, filled from the same macros as the paper."""
+    v = values
+
+    def span(name: str) -> str:
+        return f"{v[name]} [{v[name + 'Low']}, {v[name + 'High']}]"
+
+    rows = [
+        (
+            "RQ1 degradation",
+            v["VerdictOne"],
+            f"full {span('DeltaFull')} points, LoRA {span('DeltaLora')} points",
+        ),
+        (
+            "RQ2 run-to-run variation",
+            v["VerdictTwo"],
+            f"spread over noise: full "
+            f"{span('SigmaRatioFull')}, LoRA {span('SigmaRatioLora')}; share of reversed "
+            f"pairs, LoRA against full: {v['ReversalLoraFull']}",
+        ),
+        (
+            "RQ3 LoRA against full",
+            v["VerdictThree"],
+            f"LoRA minus full {span('LoraMinusFull')} points",
+        ),
+        (
+            "RQ4 truncation",
+            v["VerdictFour"],
+            f"truncation share of the loss {span('TruncationShare')}",
+        ),
+        (
+            "RQ5 cost per correct answer",
+            v["VerdictFiveCost"],
+            f"{v['CostRatioLow']} to {v['CostRatioHigh']} times the base model",
+        ),
+        (
+            "RQ5 quantization and length",
+            f"supported for {v['QuantLongWorse']} of {v['QuantVariants']} variants",
+            f"4-bit AWQ, base model: {v['QuantBaseAwq']} points",
+        ),
+        ("RQ6 1.5B (one run)", v["VerdictSix"], f"{span('DeltaLarge')} points"),
+    ]
+    lines = [
+        f"Qwen2.5-0.5B-Instruct on MATH-500, base accuracy {v['BaseAccuracy']}%. "
+        f"Differences are in percentage points; intervals are {v['IntervalLevel']}%.",
+        "",
+        "| Question | Verdict | Key numbers |",
+        "| --- | --- | --- |",
+        *(f"| {q} | {verdict} | {numbers} |" for q, verdict, numbers in rows),
+        "",
+        f"Repeated evaluations of the same model differ by {v['MeasuredNoiseFull']} points "
+        f"(standard deviation), against {v['AnalyticNoiseFull']} expected from sampling alone.",
+    ]
+    return "\n".join(lines)
+
+
+def update_readme(path: Path, values: Mapping[str, str]) -> bool:
+    """Replace the block between the result markers; True if the file changed."""
+    text = Path(path).read_text(encoding="utf-8")
+    if README_START not in text or README_END not in text:
+        raise ValueError(f"{path} lacks the {README_START} and {README_END} markers")
+    head, _, rest = text.partition(README_START)
+    _, _, tail = rest.partition(README_END)
+    new = f"{head}{README_START}\n{readme_results(values)}\n{README_END}{tail}"
+    if new == text:
+        return False
+    atomic_write_text(Path(path), new)
+    return True
 
 
 def markdown_tables(path: Path) -> str:
@@ -677,10 +751,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--docs", type=Path, default=Path("docs"))
     parser.add_argument("--out", type=Path, default=Path("paper/generated"))
     parser.add_argument("--zip", type=Path, help="also write ZIP.zip of the paper folder")
+    parser.add_argument("--readme", type=Path, help="fill the result table of this README")
     args = parser.parse_args(argv)
     values = build(args.analysis, args.results, args.docs, args.out)
     missing = sorted(name for name, value in values.items() if value == MISSING)
     print(f"{len(values) - len(missing)} macros filled, {len(missing)} still missing")
+    if args.readme:
+        update_readme(args.readme, values)
     paper = args.out.parent
     if args.zip:
         print(package(paper, args.zip))

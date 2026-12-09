@@ -39,7 +39,7 @@ analyze:
 
 report: analyze
 	$(PY) -m scripts.report.figures
-	$(PY) -m scripts.report.tex --zip paper-overleaf
+	$(PY) -m scripts.report.tex --zip paper-overleaf --readme README.md
 
 # Tables and figures from the released generations, without a GPU.
 reproduce-analysis:

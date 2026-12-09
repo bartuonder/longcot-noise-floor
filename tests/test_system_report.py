@@ -106,3 +106,18 @@ def test_every_table_and_figure_is_referred_to_before_it_appears():
         refs = [m.start() for m in re.finditer(r"\\ref\{" + label + r"\}", body)]
         assert refs, f"{prefix}:{name} is never referred to"
         assert min(refs) < call, f"{prefix}:{name} is referred to only after it appears"
+
+
+def test_the_readme_results_table_is_the_one_the_report_would_write(tmp_path):
+    values = tex.build(REPO / "results/analysis", REPO / "results", REPO / "docs", tmp_path)
+    readme = REPO / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    block = text.split(tex.README_START)[1].split(tex.README_END)[0].strip("\n")
+    assert block == tex.readme_results(values)
+    assert values["DeltaFull"] in block and values["CostRatioHigh"] in block
+    copy = tmp_path / "README.md"
+    copy.write_text(f"before\n{tex.README_START}\nold\n{tex.README_END}\nafter\n", encoding="utf-8")
+    assert tex.update_readme(copy, values) is True
+    assert tex.update_readme(copy, values) is False
+    assert copy.read_text(encoding="utf-8").startswith("before\n")
+    assert copy.read_text(encoding="utf-8").endswith(f"{tex.README_END}\nafter\n")
