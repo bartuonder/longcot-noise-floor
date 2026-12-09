@@ -584,6 +584,26 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
     seeds = [study.get("base-0.5b", s).accuracy for s in range(4)]
     check("BaseSeedMean", number(values["BaseSeedMean"]), 100 * np.mean(seeds))
     check(
+        "BaseRecheckAccuracy",
+        number(values["BaseRecheckAccuracy"]),
+        100 * study.get("base-0.5b-recheck.bf16").accuracy,
+    )
+    check(
+        "BaseRecheckAccuracy is not one of the base evaluations",
+        float(
+            all(
+                abs(
+                    study.get("base-0.5b", k).accuracy
+                    - study.get("base-0.5b-recheck.bf16").accuracy
+                )
+                > 1e-9
+                for k in range(4)
+            )
+        ),
+        1,
+        0,
+    )
+    check(
         "BaseLargeAccuracy",
         number(values["BaseLargeAccuracy"]),
         100 * study.get("base-1.5b").accuracy,

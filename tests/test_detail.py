@@ -256,3 +256,14 @@ def test_the_arxiv_version_comes_from_the_verification_log():
     made = detail.luo_version(REPO)
     assert made["LuoVersion"].startswith("v") and made["LuoDate"].split()[-1].isdigit()
     assert detail.luo_version(REPO / "no-such-folder") == {}
+
+
+def test_minus_signs_in_text_cannot_end_a_line():
+    from scripts.report import tex
+
+    assert tex.tied_minus("[-18.4, -16.6] points") == "[$-$18.4, $-$16.6] points"
+    assert tex.tied_minus("full-d1-t1 on 2026-12-07 and $10^{-5}$") == (
+        "full-d1-t1 on 2026-12-07 and $10^{-5}$"
+    )
+    assert tex.tied_minus(r"\ensuremath{5\times 10^{-5}}") == r"\ensuremath{5\times 10^{-5}}"
+    assert tex.tied_minus("Long $-$ short") == "Long $-$ short"

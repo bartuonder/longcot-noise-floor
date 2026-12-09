@@ -31,6 +31,7 @@ NAMES = (
     "SanityHigh",
     "BaseLargeAccuracy",
     "BaseSeedMean",
+    "BaseRecheckAccuracy",
     "NgramSize",
     "JaccardThreshold",
     "RatioThreshold",
@@ -275,6 +276,7 @@ def quantization(analysis: Path, results: Path) -> dict[str, str]:
     if ("base-0.5b", "bf16") in accuracy and ("base-0.5b-recheck", "bf16") in accuracy:
         gap = accuracy["base-0.5b", "bf16"] - accuracy["base-0.5b-recheck", "bf16"]
         made["PodDiff"] = one_decimal(100 * abs(gap))
+        made["BaseRecheckAccuracy"] = tex.points(str(accuracy["base-0.5b-recheck", "bf16"]))
     return made
 
 

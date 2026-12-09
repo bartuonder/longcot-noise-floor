@@ -37,6 +37,20 @@ SPECIAL = {
 }
 
 
+def tied_minus(text: str) -> str:
+    """A minus sign before a digit, as `$-$` so that a line cannot end after it.
+
+    Text between dollar signs, and a value made with `\\ensuremath`, is already mathematics
+    and stays as it is.
+    """
+    if r"\ensuremath" in text:
+        return text
+    parts = text.split("$")
+    for k in range(0, len(parts), 2):
+        parts[k] = re.sub(r"(?<![\w])-(?=\d)", "$-$", parts[k])
+    return "$".join(parts)
+
+
 def escape(text: str) -> str:
     return "".join(SPECIAL.get(character, character) for character in text)
 
@@ -725,7 +739,9 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     values |= settings(Path(docs).parent / "configs/train")
     values |= validation_macros(analysis, int(values["Epochs"]))
     values |= detail.macros(analysis, Path(results), Path(docs).parent)
-    lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in sorted(values.items())]
+    lines = [
+        rf"\newcommand{{\{name}}}{{{tied_minus(value)}}}" for name, value in sorted(values.items())
+    ]
     atomic_write_text(out / "numbers.tex", "\n".join(lines) + "\n")
     tables = {
         "runs": runs_table,
@@ -746,13 +762,13 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "nll": NLL_NOTE,
     }
     for name, note in notes.items():
-        atomic_write_text(out / f"table_{name}-note.tex", note)
+        atomic_write_text(out / f"table_{name}-note.tex", tied_minus(note))
     for stale in out.glob("system_*.tex"):
         stale.unlink()
     for path in sorted((Path(results) / "system").glob("*.csv")):
         for suffix, body, note in system.system_tables(path):
             atomic_write_text(out / f"system_{path.stem}{suffix}.tex", body)
-            atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", note + "\n")
+            atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", tied_minus(note) + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
     atomic_write_text(out / "table_rules.tex", rules_table(Path(docs) / "prereg.md"))
