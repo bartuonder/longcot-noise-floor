@@ -49,7 +49,7 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 
 \begin{abstract}
 Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported
-to lower their math accuracy; we replicate this for Qwen2.5-0.5B-Instruct with full
+to lower their math accuracy; we repeat this under our own protocol for Qwen2.5-0.5B-Instruct with full
 fine-tuning and LoRA at one data size only (\SubsetSize{} examples), with several subsets and
 seeds, under decision rules written down before the trained models were evaluated and fixed by
 git tags. The base accuracy on MATH-500 is \BaseAccuracy\%; full fine-tuning changes it by
@@ -226,18 +226,23 @@ Tokens: mean response length. Unfin.: share of responses cut off at the token li
 Loop: share of responses that end in a repeated block of tokens.}
 \figureif[!t]{delta.pdf}{Accuracy minus base for every run.}
 
-\paragraph{Comparison with Luo et al.} Luo et al.~\cite{luo2025valley} write in their text, for
-Qwen2.5-0.5B-Instruct, an accuracy averaged over AIME24, AMC23 and MATH-500 of
-\LuoBaseMean\% before training and \LuoMeanAtFull\% after training on the whole dataset; the same
-mean for our base model is \ThreeBase\%. They give no number for \SubsetSize{} examples in their
-text or tables, only in a figure, and we do not read values from figures, so that point cannot
-be set beside ours; our mean over the three benchmarks is \ThreeFull\% for full fine-tuning and
-\ThreeLora\% for LoRA (means over the six runs of each type). Their full fine-tuning at that
-size used \LuoEpochs{} epochs, batch size \LuoBatchSize{} and learning rate \LuoRate{}, the same as
-ours, but the protocols differ: they trained with LLaMA-Factory and evaluated with the
-Qwen2.5-Math repository and UltraEval, we grade with Math-Verify, their prompt text is not
-given, and they report one run. These numbers are context, not a check of
-either result.
+\paragraph{Comparison with Luo et al.} Two different measures appear here and must not be
+mixed up. Our main measure is accuracy on MATH-500 alone: \BaseAccuracy\% for the base model,
+\MathMeanFull\% for full fine-tuning and \MathMeanLora\% for LoRA (means over the six runs of each
+type). Luo et al.~\cite{luo2025valley} do not give MATH-500 alone in their text; for
+Qwen2.5-0.5B-Instruct they write \LuoBaseMean\% before training and \LuoMeanAtFull\% after training on the
+whole dataset, a point we do not have. The text does not say which accuracy these are. We infer
+from the caption of their Figure 2, which averages AIME24, AMC23 and MATH-500, that it is the
+unweighted mean of these three benchmarks. On the same mean our base model reaches
+\ThreeBase\%, full fine-tuning \ThreeFull\% and LoRA \ThreeLora\% (means over the six runs of
+each type). Only the first pair, \LuoBaseMean\% against \ThreeBase\%, is comparable: it shows
+that our base model is consistent with what they report, and it is context, not a
+reproduction of their result. They give no number for \SubsetSize{} examples in their text or
+tables, only in a figure, and we do not read values from figures, so we make no comparison at
+that size. Their full fine-tuning at that size used \LuoEpochs{} epochs, batch size
+\LuoBatchSize{} and learning rate \LuoRate{}, the same as ours, but the protocols differ: they
+trained with LLaMA-Factory and evaluated with the Qwen2.5-Math repository and UltraEval, we
+grade with Math-Verify, their prompt text is not given, and they report one run.
 % TODO: the accuracy of Luo et al. after \SubsetSize{} examples is only in a figure; add it if
 % they publish it in text or a table.
 

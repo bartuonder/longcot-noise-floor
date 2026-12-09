@@ -993,6 +993,8 @@ def audit_luo(study: Study, models: dict[str, Evaluation], values: dict, repo: P
         mean = np.mean([three(m) for m in runs])
         check(f"Three{method.title()}", number(values[f"Three{method.title()}"]), 100 * mean)
         check(f"Three{method.title()} runs", len(runs), 6, 0)
+        math = 100 * np.mean([study.get(m, 0, "math500").accuracy for m in runs])
+        check(f"MathMean{method.title()}", number(values[f"MathMean{method.title()}"]), math)
 
 
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:

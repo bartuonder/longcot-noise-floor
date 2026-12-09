@@ -426,3 +426,4 @@ def test_luo_comparison_quotes_written_numbers_and_means_three_benchmarks(tmp_pa
     assert made["LuoBaseMean"] == "14" and made["LuoMeanAtFull"] == "11"
     assert made["LuoEpochs"] == "4" and made["LuoRate"] == "\\ensuremath{5\\times 10^{-5}}"
     assert made["ThreeBase"] == "14.0" and made["ThreeFull"] == "7.0"
+    assert made["MathMeanFull"] == "15.0"

@@ -100,6 +100,8 @@ NAMES = (
     "LuoEpochs",
     "LuoBatchSize",
     "LuoRate",
+    "MathMeanFull",
+    "MathMeanLora",
     "ThreeBase",
     "ThreeFull",
     "ThreeLora",
@@ -426,6 +428,10 @@ def luo_comparison(analysis: Path) -> dict[str, str]:
         if r["eval_seed"] == "0" and r["model_id"].count("1.5b") == 0:
             means.setdefault(r["model_id"], {})[r["benchmark"]] = float(r["accuracy"])
     three = {m: np.mean(list(v.values())) for m, v in means.items() if len(v) == 3}
+    for method in ("full", "lora"):
+        math = [v["math500"] for m, v in means.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
+        if math:
+            made[f"MathMean{method.title()}"] = tex.points(str(np.mean(math)))
     if "base-0.5b" in three:
         made["ThreeBase"] = tex.points(str(three["base-0.5b"]))
     for method in ("full", "lora"):
