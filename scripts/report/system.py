@@ -3,6 +3,7 @@
 Everything is read from `results/system/*.csv`; no number is typed into the text by hand.
 """
 
+import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -69,26 +70,25 @@ SPECS: dict[str, tuple[list[Column], list[Column]]] = {
             ("compile", "Mode", text),
             ("bucket", "Bucket (tokens)", integer),
             ("status", "Status", text),
-            ("first_step_seconds", "First step (s)", fixed(1)),
-            ("seconds", "Total time (s)", fixed(1)),
+            ("first_step_seconds", "First\nstep (s)", fixed(1)),
+            ("seconds", "Total\ntime (s)", fixed(1)),
             ("tokens_per_second", "Throughput (tokens/s)", integer),
             ("peak_memory_gib", "Peak memory (GiB)", fixed(1)),
-            ("graphs_first_step", "Graphs, first step", integer),
-            ("graphs_later_steps", "Graphs, later steps", integer),
+            ("graphs_first_step", "Graphs,\nfirst step", integer),
+            ("graphs_later_steps", "Graphs,\nlater steps", integer),
         ],
         [("steps", "steps", integer)],
     ),
     "kernel": (
         [
             ("method", "Method", text),
-            ("length", "Length (tokens)", integer),
-            ("head_gradient", "Trainable head", yes_no),
+            ("length", "Length\n(tokens)", integer),
             ("status", "Status", text),
-            ("median_seconds", "Median time (ms)", milliseconds),
-            ("extra_memory_gib", "Extra memory (GiB)", fixed(2)),
+            ("median_seconds", "Median\ntime (ms)", milliseconds),
+            ("extra_memory_gib", "Extra memory\n(GiB)", fixed(2)),
             ("loss", "Loss", fixed(4)),
         ],
-        [("repeats", "timed repeats", integer)],
+        [("head_gradient", "trainable head", yes_no), ("repeats", "timed repeats", integer)],
     ),
     "inference": (
         [
@@ -106,11 +106,11 @@ SPECS: dict[str, tuple[list[Column], list[Column]]] = {
         [
             ("model", "Model", text),
             ("kv_dtype", "KV dtype", text),
-            ("computed_bytes_per_token", "Computed (bytes/token)", integer),
-            ("measured_bytes_per_token", "Measured (bytes/token)", fixed(1)),
+            ("computed_bytes_per_token", "Computed\nbytes/token", integer),
+            ("measured_bytes_per_token", "Measured\nbytes/token", fixed(1)),
             ("pool_gib", "Pool (GiB)", fixed(2)),
             ("pool_tokens", "Pool (tokens)", integer),
-            ("sequences_of_16384_tokens", "Sequences of 16,384 tokens", integer),
+            ("sequences_of_16384_tokens", "Sequences\nof 16,384", integer),
         ],
         [],
     ),
@@ -118,13 +118,20 @@ SPECS: dict[str, tuple[list[Column], list[Column]]] = {
         [
             ("model_id", "Model", text),
             ("scheme", "Scheme", text),
-            ("samples_per_question", "Samples per question", integer),
-            ("accuracy", "Accuracy (\\%)", percent),
-            ("output_tokens_per_second", "Output (tokens/s)", integer),
-            ("weight_gib", "Weights (GiB)", fixed(2)),
-            ("kv_pool_tokens", "KV pool (tokens)", integer),
-            ("sequences_of_16384_tokens", "Sequences of 16,384 tokens", integer),
-            ("usd_per_1000_correct", "Cost per 1,000 correct (USD)", fixed(2)),
+            ("accuracy", "Accuracy\n(\\%)", percent),
+            ("output_tokens_per_second", "Output\ntokens/s", integer),
+            ("usd_per_1000_correct", "Cost per 1,000\ncorrect (USD)", fixed(2)),
+        ],
+        [],
+    ),
+    "quantization_serving": (
+        [
+            ("model_id", "Model", text),
+            ("scheme", "Scheme", text),
+            ("samples_per_question", "Samples per\nquestion", integer),
+            ("weight_gib", "Weights\n(GiB)", fixed(2)),
+            ("kv_pool_tokens", "KV pool\n(tokens)", integer),
+            ("sequences_of_16384_tokens", "Sequences of\n16,384 tokens", integer),
         ],
         [],
     ),
@@ -179,10 +186,40 @@ def pod_note(rows: Sequence[Mapping[str, str]]) -> str:
     )
 
 
-def system_table(path: Path) -> tuple[str, str]:
+def column_head(title: str, align: str) -> str:
+    """A title on two lines: where it says so, else before its unit in parentheses."""
+    if "\n" in title:
+        return tex.head(*title.split("\n"), align=align)
+    if " (" in title and len(title) > 12:
+        top, unit = title.split(" (", 1)
+        return tex.head(top, f"({unit}", align=align)
+    return title
+
+
+# CSV stem -> tables made from it: (file suffix, spec, column and value that select rows).
+SPLITS: dict[str, list[tuple[str, str, tuple[str, str] | None]]] = {
+    "quantization": [("", "quantization", None), ("_serving", "quantization_serving", None)],
+    "kernel": [
+        ("_head", "kernel", ("head_gradient", "True")),
+        ("_nohead", "kernel", ("head_gradient", "False")),
+    ],
+}
+
+
+def system_tables(path: Path) -> list[tuple[str, str, str]]:
+    """(file suffix, table, note) for every table made from one system CSV."""
+    plan = SPLITS.get(path.stem, [("", path.stem, None)])
+    return [(suffix, *system_table(path, spec, only)) for suffix, spec, only in plan]
+
+
+def system_table(
+    path: Path, spec: str | None = None, only: tuple[str, str] | None = None
+) -> tuple[str, str]:
     """A system CSV as a table with readable headers, and the note that goes below it."""
     rows = read_csv(path)
-    columns, constants = SPECS.get(path.stem) or (
+    if only:
+        rows = [r for r in rows if r[only[0]] == only[1]]
+    columns, constants = SPECS.get(spec or path.stem) or (
         [
             (name, name.replace("_", " ").capitalize(), text)
             for name in rows[0]
@@ -196,7 +233,13 @@ def system_table(path: Path) -> tuple[str, str]:
         return form(row[name]) if row[name] != "" else "--"
 
     body = [[cell(r, name, form) for name, _, form in columns] for r in shown]
-    header = [title for _, title, _ in columns]
+    numeric = [
+        all(re.fullmatch(r"[-+\d,.]+|--", row[i]) for row in body) for i in range(len(columns))
+    ]
+    header = [
+        column_head(title, "r" if right else "l")
+        for (_, title, _), right in zip(columns, numeric, strict=True)
+    ]
     notes = []
     for name, label, form in constants:
         values = {r[name] for r in rows}
@@ -206,7 +249,9 @@ def system_table(path: Path) -> tuple[str, str]:
         notes.append(gpu_note(rows))
     if "pod_id" in rows[0]:
         notes.append(pod_note(rows))
-    return tex.table(header, body, "l" * len(header)), "; ".join(notes) + "."
+    return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), "; ".join(
+        notes
+    ) + "."
 
 
 GPU_PREFIX = "NVIDIA "
@@ -225,7 +270,7 @@ def distributed_summary(results: Path) -> str:
     ]
     header = ["Method", "Gradient sync"]
     for rows in runs:
-        header += [f"{text(short_gpu(rows))}, {n} GPUs (\\%)" for n in (2, 4)]
+        header += [tex.head(text(short_gpu(rows)), f"{n} GPUs (\\%)") for n in (2, 4)]
     body = []
     for row in runs[0]:
         if row["world_size"] == "1":

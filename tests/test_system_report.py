@@ -21,8 +21,9 @@ def test_wide_markdown_tables_wrap_inside_the_text_width():
 
 
 def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
-    body, note = system.system_table(SYSTEM / "quantization.csv")
-    assert r"Accuracy (\%)" in body and "Output (tokens/s)" in body and "Weights (GiB)" in body
+    body, note = system.system_table(SYSTEM / "quantization.csv", "quantization")
+    assert r"\makecell[r]{Accuracy \\ (\%)}" in body and "tokens/s" in body
+    assert "Weights" not in body and "KV pool" not in body  # these are in the serving table
     assert "pod_id" not in body and "gpu" not in body.lower().split("\\midrule")[0]
     rows = read_csv(SYSTEM / "quantization.csv")
     assert all(pod in note for pod in {r["pod_id"] for r in rows})
@@ -33,10 +34,44 @@ def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     assert r"4 $\times$ NVIDIA A40" in gpus
 
 
+def test_wide_system_csv_files_are_split_into_narrow_tables():
+    kernel = {
+        suffix: (body, note) for suffix, body, note in system.system_tables(SYSTEM / "kernel.csv")
+    }
+    assert set(kernel) == {"_head", "_nohead"}
+    rows = read_csv(SYSTEM / "kernel.csv")
+    for suffix, flag in (("_head", "True"), ("_nohead", "False")):
+        body, note = kernel[suffix]
+        assert body.count(" \\\\\n") == 1 + sum(r["head_gradient"] == flag for r in rows)
+        assert "trainable head: " + ("yes" if flag == "True" else "no") in note
+    serving = {s: b for s, b, _ in system.system_tables(SYSTEM / "quantization.csv")}["_serving"]
+    assert "Weights" in serving and "KV pool" in serving
+
+
+def test_numeric_columns_are_right_aligned_and_titles_break_before_the_unit():
+    body, _ = system.system_table(SYSTEM / "attention.csv")
+    assert r"\begin{tabular}{lrlrrr}" in body
+    assert r"\makecell[r]{Peak memory \\ (GiB)}" in body
+
+
+def test_response_positions_are_titled_in_thousands_of_tokens():
+    assert [tex.position_title(p) for p in (0, 1024, 7168)] == ["0", "1k", "7k"]
+    assert tex.position_title(500) == "500"
+
+
+def test_the_paper_logs_the_scale_of_every_table_and_warns_below_85_percent():
+    source = (REPO / "paper" / "main.tex").read_text(encoding="utf-8")
+    assert r"\typeout{TABLE #1 scale=\tabscale}" in source
+    assert r"\ifdim\tabscale pt<0.85pt\PackageWarning" in source
+    assert r"\usepackage[section]{placeins}" in source
+    assert source.count("[!htbp]") == 2  # figures and tables
+    assert r"\begin{table}[ht]" not in source
+
+
 def test_the_summary_table_puts_both_gpu_types_side_by_side():
     made = system.distributed_summary(REPO / "results")
-    assert "A40, 2 GPUs" in made and "A100-SXM4-80GB, 4 GPUs" in made
-    assert made.count(r"\\") == 6  # the header and five rows
+    assert "A40 \\\\ 2 GPUs" in made and "A100-SXM4-80GB \\\\ 4 GPUs" in made
+    assert made.count(" \\\\\n") == 6  # the header and five rows
 
 
 def test_system_macros_come_from_the_csv_files():

@@ -170,7 +170,7 @@ def test_every_run_is_reported_with_how_much_it_learned(report):
         assert float(row["length_shift"]) == pytest.approx(shift)
         assert row["base"] == ("base-1.5b" if "1.5b" in row["run_id"] else "base-0.5b")
     table = (out / "generated" / "table_learning.tex").read_text(encoding="utf-8")
-    assert table.count(r" \\") == len(rows) + 1
+    assert table.count(" \\\\\n") == len(rows) + 1
 
 
 def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
@@ -188,7 +188,7 @@ def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
     assert 0 <= float(row["bf16_long"]) <= 1 and 0 <= float(row["bf16_short"]) <= 1
     tex.build(tmp_path / "analysis", REPO / "results", REPO / "docs", tmp_path / "generated")
     nll = (tmp_path / "generated" / "table_nll.tex").read_text(encoding="utf-8")
-    assert r"Variant & From token 0 & From token 1,024 \\" in nll
+    assert r"Variant & 0 & 1k \\" in nll
     assert nll.count("0.500 & 0.400") == 2
     table = tmp_path / "generated" / "table_quantization_accuracy.tex"
     assert "fp8" in table.read_text(encoding="utf-8")

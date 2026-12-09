@@ -192,6 +192,11 @@ def macros(analysis: Path, data_summary: Path) -> dict[str, str]:
     return result
 
 
+def head(*lines: str, align: str = "r") -> str:
+    """A column title on several lines."""
+    return rf"\makecell[{align}]{{" + r" \\ ".join(lines) + "}"
+
+
 def table(header: Sequence[str], rows: Sequence[Sequence[str]], align: str) -> str:
     lines = [rf"\begin{{tabular}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
@@ -226,11 +231,11 @@ def runs_table(analysis: Path) -> str:
         )
     header = [
         "Model",
-        r"Accuracy (\%)",
-        r"Change from base (points) [95\% interval]",
-        "Mean tokens",
-        r"Unfinished (\%)",
-        r"Looping (\%)",
+        head("Acc.", r"(\%)"),
+        head("Change (pts)", r"{[95\% CI]}"),
+        "Tokens",
+        head("Unfin.", r"(\%)"),
+        head("Loop", r"(\%)"),
     ]
     return table(header, body, "lrrrrr")
 
@@ -250,7 +255,13 @@ def benchmarks_table(analysis: Path) -> str:
         cells = [points(scores[n]) if n in scores else "--" for n in names]
         mean = f"{100 * sum(float(scores[n]) for n in names) / 3:.1f}" if len(scores) == 3 else "--"
         body.append([escape(model), *cells, mean])
-    header = ["Model", r"MATH-500 (\%)", r"AMC23 (\%)", r"AIME24 (\%)", r"Mean (\%)"]
+    header = [
+        "Model",
+        head("MATH-500", r"(\%)"),
+        head("AMC23", r"(\%)"),
+        head("AIME24", r"(\%)"),
+        head("Mean", r"(\%)"),
+    ]
     return table(header, body, "lrrrr")
 
 
@@ -269,10 +280,10 @@ def learning_table(analysis: Path) -> str:
         )
     header = [
         "Run",
-        "Final training loss",
-        "Final validation loss",
-        "Mean tokens",
-        r"Change in mean tokens [95\% interval]",
+        head("Train", "loss"),
+        head("Valid.", "loss"),
+        "Tokens",
+        head("Change in tokens", r"{[95\% CI]}"),
     ]
     return table(header, body, "lrrrr")
 
@@ -284,18 +295,29 @@ def quantization_table(analysis: Path) -> str:
         for name in ("delta", "long_minus_short"):
             low, high = signed(r[f"{name}_low"]), signed(r[f"{name}_high"])
             cells.append(f"{signed(r[name])} [{low}, {high}]")
-        cells += [points(r["bf16_short"]), points(r["bf16_long"]), escape(r["verdict"])]
+        cells += [points(r["bf16_short"]), points(r["bf16_long"])]
         body.append(cells)
     header = [
         "Model",
         "Scheme",
-        r"Change from bf16 (points) [95\% interval]",
-        r"Long minus short tercile (points) [95\% interval]",
-        r"bf16 accuracy, shortest tercile (\%)",
-        r"bf16 accuracy, longest tercile (\%)",
-        "Verdict",
+        head("Change (pts)", r"{[95\% CI]}"),
+        head("Long $-$ short", r"(pts) {[95\% CI]}"),
+        head("Short", r"bf16 (\%)"),
+        head("Long", r"bf16 (\%)"),
     ]
-    return table(header, body, "llrrrrl")
+    return table(header, body, "llrrrr")
+
+
+def quantization_note(analysis: Path) -> str:
+    verdicts = {r["verdict"] for r in _optional(analysis / "quantization_accuracy.csv")}
+    text = (
+        "Change: accuracy against the bf16 model of the same type. Long $-$ short: accuracy "
+        "change of the longest minus the shortest third of questions (by bf16 response "
+        "length). Short and long bf16: accuracy of those thirds in bf16. "
+    )
+    if len(verdicts) == 1:
+        text += f"Preregistered verdict for every row: {escape(verdicts.pop())}."
+    return text + "\n"
 
 
 def nll_table(analysis: Path) -> str:
@@ -309,8 +331,21 @@ def nll_table(analysis: Path) -> str:
         + [f"{float(bins[p]):.3f}" if p in bins else "--" for p in positions]
         for name, bins in variants.items()
     ]
-    header = ["Variant", *(f"From token {p:,}" for p in positions)]
+    header = ["Variant", *(position_title(p) for p in positions)]
     return table(header, body, "l" + "r" * len(positions))
+
+
+def position_title(position: int) -> str:
+    """0, 1k, 2k, ... for the first token of a bin (1k is 1,024 tokens)."""
+    if position % 1024:
+        return f"{position:,}"
+    return "0" if position == 0 else f"{position // 1024}k"
+
+
+NLL_NOTE = (
+    "Columns give the first token of each response-position bin; 1k is 1,024 tokens. "
+    "Cells are mean negative log-likelihood per token.\n"
+)
 
 
 def variance_table(analysis: Path) -> str:
@@ -355,7 +390,7 @@ def wrapped_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
         narrow[-1] = False
     wrap = r">{\raggedright\arraybackslash}X"
     align = "".join("l" if short else wrap for short in narrow)
-    lines = [rf"\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    lines = [rf"\noindent\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
     lines += [" & ".join(row) + r" \\" for row in rows]
     lines += [r"\bottomrule", r"\end{tabularx}", ""]
@@ -384,7 +419,8 @@ def markdown_tables(path: Path) -> str:
             continue
         flush()
         if line.startswith("## "):
-            blocks.append(rf"\paragraph{{{inline(line[3:])}}}" + "\n")
+            heading = rf"\medskip\noindent\textbf{{{inline(line[3:])}}}\par\nobreak\smallskip"
+            blocks.append(heading + "\n")
     flush()
     return "\n".join(blocks)
 
@@ -467,12 +503,15 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     }
     for name, make in tables.items():
         atomic_write_text(out / f"table_{name}.tex", make(analysis))
+    notes = {"quantization_accuracy": quantization_note(analysis), "nll": NLL_NOTE}
+    for name, note in notes.items():
+        atomic_write_text(out / f"table_{name}-note.tex", note)
     for stale in out.glob("system_*.tex"):
         stale.unlink()
     for path in sorted((Path(results) / "system").glob("*.csv")):
-        body, note = system.system_table(path)
-        atomic_write_text(out / f"system_{path.stem}.tex", body)
-        atomic_write_text(out / f"system_{path.stem}-note.tex", note + "\n")
+        for suffix, body, note in system.system_tables(path):
+            atomic_write_text(out / f"system_{path.stem}{suffix}.tex", body)
+            atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", note + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
     atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
