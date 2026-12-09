@@ -335,3 +335,18 @@ def test_noise_source_macros(tmp_path):
     assert made["NoiseBaseSd"] == "1.6" and made["NoiseTrainedSd"] == "0.3"
     assert made["NoisePooledDf"] == "6" and made["NoiseLeastPooled"] == "2.4"
     assert made["NoiseTrainedRatioFull"] == "1.29" and made["NoiseTrainedRatioLoraHigh"] == "3.15"
+
+
+def test_adapter_exclusion_names_what_the_interval_excludes(tmp_path):
+    def note(low: float, high: float) -> str:
+        rows = [
+            {"name": "lora_minus_full_low", "value": str(low)},
+            {"name": "lora_minus_full_high", "value": str(high)},
+        ]
+        write(tmp_path / "values.csv", rows)
+        return detail.adapter_exclusion(tmp_path)["AdapterExclusion"]
+
+    both = note(-0.017, 0.005)
+    assert "advantage of LoRA of that size is excluded" in both and "disadvantage" in both
+    wide = note(-0.05, 0.03)
+    assert "does not exclude an advantage" in wide and "disadvantage" not in wide

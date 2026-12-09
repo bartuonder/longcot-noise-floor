@@ -243,6 +243,8 @@ difference.}
 
 \paragraph{RQ3, adapter choice.} Verdict: \VerdictThree{}. LoRA minus full, matched on
 subset and seed: \LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}].
+\AdapterExclusion{} The interval is a $t$-interval over six matched pairs of runs of the 0.5B
+model; it concerns the settings tested, not other learning rates, data sizes or model sizes.
 Table~\ref{tab:table_learning} shows how much each run learned, by final losses and the change
 in response length, and Figure~\ref{fig:training.pdf} shows the validation loss of the
 0.5B runs.

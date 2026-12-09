@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from eval.decisions import SMALLEST_EFFECT
 from eval.reference import REPORTED_MATH, SANITY_BAND
 from scripts.report import tex
 
@@ -80,6 +81,7 @@ NAMES = (
     "NoiseTrainedRatioLoraHigh",
     "NoiseLeastPooled",
     "NoiseLeastTrained",
+    "AdapterExclusion",
     "FinAccBase",
     "FinAccFull",
     "FinAccLora",
@@ -375,6 +377,30 @@ def noise_sources(analysis: Path) -> dict[str, str]:
     return made
 
 
+def adapter_exclusion(analysis: Path) -> dict[str, str]:
+    """RQ3: which effects of the smallest size the interval of LoRA minus full excludes."""
+    values = {r["name"]: r["value"] for r in tex._optional(analysis / "values.csv")}
+    if "lora_minus_full_high" not in values:
+        return {}
+    low, high = float(values["lora_minus_full_low"]), float(values["lora_minus_full_high"])
+    effect = SMALLEST_EFFECT
+    text = ""
+    if high < effect:
+        text += (
+            f"The upper limit of the interval ({tex.signed(str(high))} points) is below the "
+            f"smallest effect of interest ({100 * effect:.0f} points), so an advantage of LoRA of "
+            "that size is excluded for these runs. "
+        )
+    else:
+        text += "The interval does not exclude an advantage of LoRA of the smallest effect. "
+    if low > -effect:
+        text += (
+            f"The lower limit ({tex.signed(str(low))} points) is above minus the smallest effect, "
+            "so a disadvantage of that size is excluded as well."
+        )
+    return {"AdapterExclusion": text.strip()}
+
+
 def finished_accuracy(analysis: Path) -> dict[str, str]:
     """Accuracy among finished responses (post-hoc): `finished.csv` of `scripts.report.extra`."""
     made = {}
@@ -435,6 +461,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         repeats(analysis),
         finished_accuracy(analysis),
         noise_sources(analysis),
+        adapter_exclusion(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),

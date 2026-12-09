@@ -288,6 +288,18 @@ def audit_effects(study: Study, models: dict[str, Evaluation], values: dict, pap
     matched = [lora[m.replace("full", "lora")] - d for m, d in full.items()]
     for suffix, value in zip(("", "Low", "High"), t_interval(matched), strict=True):
         check(f"LoraMinusFull{suffix}", number(values[f"LoraMinusFull{suffix}"]), value)
+    # RQ3: the interval stays inside minus and plus the smallest effect of interest (2 points).
+    _, low_matched, high_matched = t_interval(matched)
+    check("LoraMinusFull upper limit below the smallest effect", 1, float(high_matched < 2), 0)
+    check(
+        "LoraMinusFull lower limit above minus the smallest effect", 1, float(low_matched > -2), 0
+    )
+    check(
+        "AdapterExclusion names an excluded advantage",
+        1,
+        float("advantage" in values["AdapterExclusion"]),
+        0,
+    )
     mean, low, high = paired(models["lora-1.5b-d1-t1"].correct, study.get("base-1.5b").correct)
     for suffix, value in zip(("", "Low", "High"), (mean, low, high), strict=True):
         check(f"DeltaLarge{suffix}", number(values[f"DeltaLarge{suffix}"]), 100 * value, 0.15)
