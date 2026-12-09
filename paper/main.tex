@@ -123,7 +123,8 @@ is not evidence of robustness.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
 
 \paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}.
-\tableif{system_quantization.tex}{Quantized serving measurements.}
+\tableif{system_quantization.tex}{Quantized serving measurements. Rows marked post-hoc were
+added after the results were seen.}
 
 \paragraph{RQ5, quantization and length.} The hypothesis is that quantization costs long
 answers more. It is supported for a variant only if the long-minus-short interval lies
@@ -131,6 +132,14 @@ below zero; an interval that includes zero is below the noise floor of this meas
 and a positive one means the shortest tercile lost more points. Terciles are fixed by
 bf16 lengths. Accuracy of the longest tercile is low before quantization, which limits
 how many points it can lose. AWQ is calibrated on training traces, a possible confounder.
+After the results were seen we added an FP8 KV cache with calibrated per-layer scales
+(\texttt{fp8kvcal}, post-hoc, exploratory; see the deviations) for the base model, one LoRA
+and one full model; the rows are marked post-hoc in the tables and the earlier rows are
+unchanged. With the scales the point estimates of the base and LoRA models are above the uncalibrated
+FP8 cache and the full model is unchanged, all below bf16; the table gives the intervals.
+The long-minus-short interval is positive for all three, so RQ5b stays not supported. The base bf16 run was repeated on another pod: its
+teacher-forced loss is identical, while its sampled accuracy differs from the first run, which
+shows the size of the difference between pods to expect in the other post-hoc rows.
 \tableif{table_quantization_accuracy.tex}{Accuracy change in points against bf16, and
 bf16 accuracy of the shortest and longest length terciles.}
 \tableif{table_nll.tex}{Teacher-forced negative log-likelihood on validation traces by
