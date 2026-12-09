@@ -2,24 +2,133 @@
   "dataset": "open-r1/OpenR1-Math-220k",
   "dataset_revision": "e4e141ec9dea9f8326f4d347be56105859b2bd68",
   "tokenizer_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
-  "splits": {
-    "short_subset1": {
-      "original_examples": 8000,
-      "problem_not_found": 0,
-      "same_problem_and_uuid_in_several_rows": 1681,
-      "several_rows_with_different_solutions": 0,
-      "answer_check": {
-        "mismatch": 1,
-        "no_boxed": 3127,
-        "ok": 4872
+  "pool_seed": 2026,
+  "trace_seed": 2026,
+  "eligible_problems": 162212,
+  "contaminated_in_pool": {
+    "ngram": 1,
+    "ratio": 3
+  },
+  "walk_replayed_exactly": true,
+  "walk_length": 24406,
+  "subset1": {
+    "answer_check": {
+      "mismatch": 1,
+      "no_boxed": 3127,
+      "ok": 4872
+    },
+    "kept": 4872,
+    "dropped": 3128
+  },
+  "continuation": {
+    "first_position": 24406,
+    "last_position": 29656,
+    "outcomes": {
+      "examined": 5251,
+      "no_boxed": 2067,
+      "ok": 3128,
+      "too_long": 54,
+      "mismatch": 2
+    },
+    "added": 3128
+  },
+  "short_subset1": {
+    "examples": 8000,
+    "total_tokens": 3913501,
+    "target_tokens": 2827659,
+    "target_length_percentiles": {
+      "0": 14,
+      "25": 185,
+      "50": 289,
+      "75": 458,
+      "95": 829,
+      "99": 1189,
+      "100": 4632
+    },
+    "parquet_sha256": "9030e6e651083d06f7feda8d93dbf824ef7c5f7a4bc6d5f61e13d9155c7ab40a",
+    "ids_sha256": "df09b4049793c3ed577b95768f44cf2ffe630c0bedd4f295d5b2cca25226bd00"
+  },
+  "short_validation": {
+    "original_examples": 200,
+    "answer_check": {
+      "no_boxed": 75,
+      "ok": 125
+    },
+    "examples": 125,
+    "parquet_sha256": "877f143eae8c8a1cb822fd4243031b9e4c811fd0cf3438b831a104516dd8feb8"
+  },
+  "comparison": {
+    "subset1": {
+      "examples": 8000,
+      "sources": {
+        "amc_aime": 65,
+        "aops_forum": 326,
+        "cn_contest": 597,
+        "cn_k12": 4494,
+        "inequalities": 44,
+        "number_theory": 12,
+        "olympiads": 2440,
+        "olympiads_ref": 22
       },
-      "contaminated": {},
-      "too_long": 0,
+      "problem_types": {
+        "Algebra": 3984,
+        "Calculus": 400,
+        "Combinatorics": 684,
+        "Geometry": 1626,
+        "Inequalities": 312,
+        "Logic and Puzzles": 214,
+        "Number Theory": 720,
+        "Other": 60
+      },
+      "long_trace_tokens": {
+        "0": 329,
+        "25": 1880,
+        "50": 3250,
+        "75": 5592,
+        "95": 11378,
+        "99": 14955,
+        "100": 16236
+      },
+      "long_trace_tokens_total": 34127419,
+      "solution_tokens": {
+        "0": 3,
+        "25": 164,
+        "50": 269,
+        "75": 437,
+        "95": 832,
+        "99": 1262,
+        "100": 4632
+      },
+      "solution_tokens_total": 2689531
+    },
+    "kept_from_subset1": {
       "examples": 4872,
-      "dropped": 3128,
-      "target_tokens": 1715528,
-      "total_tokens": 2380246,
-      "target_length_percentiles": {
+      "sources": {
+        "amc_aime": 52,
+        "aops_forum": 326,
+        "cn_k12": 4494
+      },
+      "problem_types": {
+        "Algebra": 2817,
+        "Calculus": 280,
+        "Combinatorics": 303,
+        "Geometry": 908,
+        "Inequalities": 216,
+        "Logic and Puzzles": 96,
+        "Number Theory": 206,
+        "Other": 46
+      },
+      "long_trace_tokens": {
+        "0": 330,
+        "25": 1551,
+        "50": 2537,
+        "75": 4425,
+        "95": 9247,
+        "99": 13706,
+        "100": 16186
+      },
+      "long_trace_tokens_total": 16842464,
+      "solution_tokens": {
         "0": 14,
         "25": 186,
         "50": 289,
@@ -28,33 +137,86 @@
         "99": 1173,
         "100": 4632
       },
-      "parquet_sha256": "d2d14f1bfb4a4e330e6a98358704edcfdbe29d4ce4ae423ecbcb5c2f9f596197"
+      "solution_tokens_total": 1715528
     },
-    "short_validation": {
-      "original_examples": 200,
-      "problem_not_found": 0,
-      "same_problem_and_uuid_in_several_rows": 39,
-      "several_rows_with_different_solutions": 0,
-      "answer_check": {
-        "no_boxed": 75,
-        "ok": 125
+    "dropped_from_subset1": {
+      "examples": 3128,
+      "sources": {
+        "amc_aime": 13,
+        "cn_contest": 597,
+        "inequalities": 44,
+        "number_theory": 12,
+        "olympiads": 2440,
+        "olympiads_ref": 22
       },
-      "contaminated": {},
-      "too_long": 0,
-      "examples": 125,
-      "dropped": 75,
-      "target_tokens": 42490,
-      "total_tokens": 59802,
-      "target_length_percentiles": {
-        "0": 53,
-        "25": 189,
-        "50": 274,
-        "75": 436,
-        "95": 756,
-        "99": 944,
-        "100": 1171
+      "problem_types": {
+        "Algebra": 1167,
+        "Calculus": 120,
+        "Combinatorics": 381,
+        "Geometry": 718,
+        "Inequalities": 96,
+        "Logic and Puzzles": 118,
+        "Number Theory": 514,
+        "Other": 14
       },
-      "parquet_sha256": "40e4e5c87cdf305c7c768fa94ac2c93a34cec57dd3236532be9875333286649f"
+      "long_trace_tokens": {
+        "0": 329,
+        "25": 2798,
+        "50": 4520,
+        "75": 7367,
+        "95": 13109,
+        "99": 15465,
+        "100": 16236
+      },
+      "long_trace_tokens_total": 17284955,
+      "solution_tokens": {
+        "0": 3,
+        "25": 130,
+        "50": 240,
+        "75": 400,
+        "95": 853,
+        "99": 1423,
+        "100": 3049
+      },
+      "solution_tokens_total": 974003
+    },
+    "added": {
+      "examples": 3128,
+      "sources": {
+        "amc_aime": 23,
+        "aops_forum": 235,
+        "cn_k12": 2870
+      },
+      "problem_types": {
+        "Algebra": 1719,
+        "Calculus": 218,
+        "Combinatorics": 203,
+        "Geometry": 616,
+        "Inequalities": 150,
+        "Logic and Puzzles": 57,
+        "Number Theory": 135,
+        "Other": 30
+      },
+      "long_trace_tokens": {
+        "0": 396,
+        "25": 1577,
+        "50": 2486,
+        "75": 4238,
+        "95": 8972,
+        "99": 13943,
+        "100": 16176
+      },
+      "long_trace_tokens_total": 10610713,
+      "solution_tokens": {
+        "0": 18,
+        "25": 184,
+        "50": 289,
+        "75": 460,
+        "95": 832,
+        "99": 1223,
+        "100": 2725
+      },
+      "solution_tokens_total": 1112131
     }
   }
 }
