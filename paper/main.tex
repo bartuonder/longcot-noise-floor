@@ -11,13 +11,27 @@
 % Every number below comes from generated files; see scripts/report/.
 \input{generated/numbers.tex}
 \newcommand{\figureif}[2]{\IfFileExists{generated/#1}{%
-  \begin{figure}[t]\centering\includegraphics[max width=\linewidth]{generated/#1}%
+  \begin{figure}[!htbp]\centering\includegraphics[max width=\linewidth]{generated/#1}%
   \caption{#2}\end{figure}}{}}
 \usepackage[export]{adjustbox}
 \usepackage{tabularx}
+\usepackage{makecell}
+\usepackage{xfp}
+\usepackage[section]{placeins}% a FloatBarrier before every \section
+\setcounter{topnumber}{3}\renewcommand{\topfraction}{0.85}\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.7}
+\setlength{\emergencystretch}{3em}
+\newsavebox{\tablebox}
+% Scale a table gets from \adjustbox{max width=\linewidth}; logged, and warned about below 0.85.
+\newcommand{\tablescale}[1]{%
+  \edef\tabscale{\fpeval{round(min(1,\number\dimexpr\linewidth\relax/\number\wd\tablebox),2)}}%
+  \typeout{TABLE #1 scale=\tabscale}%
+  \ifdim\tabscale pt<0.85pt\PackageWarning{tableif}{Table #1 is scaled to \tabscale}\fi}
 % A table is generated/#1.tex; its note, if any, is generated/#1-note.tex.
 \newcommand{\tableif}[2]{\IfFileExists{generated/#1.tex}{%
-  \begin{table}[ht]\centering\small\adjustbox{max width=\linewidth}{\input{generated/#1.tex}}%
+  \begin{table}[!htbp]\centering\small\setlength{\tabcolsep}{4pt}
+  \savebox{\tablebox}{\input{generated/#1.tex}}\tablescale{#1}%
+  \adjustbox{max width=\linewidth}{\usebox{\tablebox}}%
   \IfFileExists{generated/#1-note.tex}{\par\smallskip{\footnotesize\input{generated/#1-note.tex}\par}}{}%
   \caption{#2}\end{table}}{}}
 
@@ -110,8 +124,10 @@ comparison of LoRA with full fine-tuning is not confounded by different hardware
 Differences between physical machines and drivers remain.
 
 \section{Results}
-\tableif{table_runs}{MATH-500 results per model. Intervals are question-level
-bootstrap intervals of the difference from the corresponding base model.}
+\tableif{table_runs}{MATH-500 results per model. Acc.: accuracy. Change: difference from the
+base model of the same size, in points, with a question-level bootstrap interval (CI).
+Tokens: mean response length. Unfin.: share of responses cut off at the token limit.
+Loop: share of responses that end in a repeated block of tokens.}
 \tableif{table_benchmarks}{Accuracy (\%) on all benchmarks.}
 \figureif{delta.pdf}{Accuracy minus base for every run.}
 
@@ -148,8 +164,9 @@ answer of the base model costs \BaseTokensPerCorrect{} generated tokens; for the
 models it costs between \TrainedTokensPerCorrectLow{} and \TrainedTokensPerCorrectHigh{}.
 Against the base model of the same size, the cost of a correct answer is between
 \CostRatioLow{} and \CostRatioHigh{} times higher over all \CostRuns{} runs.
-\tableif{system_quantization}{Quantized serving measurements. Rows marked post-hoc were
-added after the results were seen.}
+\tableif{system_quantization}{Quantized serving measurements: accuracy on MATH-500, output
+rate and cost. Rows marked post-hoc were added after the results were seen. Weight sizes
+and cache capacity are in Appendix~\ref{app:system}.}
 
 \paragraph{RQ5, quantization and length.} Models are served with
 vLLM~\cite{kwon2023vllm} in bf16, with FP8 weights~\cite{micikevicius2022fp8},
@@ -179,10 +196,10 @@ full model. Across the \QuantVariants{} model and scheme pairs the long-minus-sh
 lies below zero in \QuantLongWorse{}, includes zero in \QuantUndetermined{} and lies above
 zero in \QuantShortWorse{}, so the loss is not concentrated in the longest answers; where it
 differs from zero, the shortest tercile lost more points.
-\tableif{table_quantization_accuracy}{Accuracy change in points against bf16, and
-bf16 accuracy of the shortest and longest length terciles.}
+\tableif{table_quantization_accuracy}{Accuracy change of each quantized variant against bf16,
+in points, and bf16 accuracy of the shortest and longest length terciles.}
 \tableif{table_nll}{Teacher-forced negative log-likelihood on validation traces by
-response position (first token of each bin).}
+response position.}
 
 \paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
 base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
@@ -342,7 +359,11 @@ Measured values of the system measurements, with the GPU type and pod in the not
 \tableif{system_compile}{Effect of \texttt{torch.compile} on packed batches.}
 \tableif{system_profile_ops}{Operators with the most GPU self time in three profiled
 training steps (eager mode).}
-\tableif{system_kernel}{Fused linear and cross-entropy kernels.}
+\tableif{system_quantization_serving}{Weight size and cache capacity of the quantized serving
+runs of the table in the results.}
+\tableif{system_kernel_head}{Fused linear and cross-entropy kernels with a trainable output
+head: median time and extra memory by length.}
+\tableif{system_kernel_nohead}{The same kernels with a frozen output head.}
 \tableif{system_distributed}{Data-parallel and sharded training without GPU peer-to-peer
 transfer, which hung on that host.}
 \tableif{system_distributed_p2p}{The same measurement with peer-to-peer transfer on another
