@@ -10,6 +10,10 @@ rq4_runs_entering,6
 truncation_share,1.5157946692991118
 truncation_share_low,1.3000449792192077
 truncation_share_high,1.7959431927370868
+rq4_lora_runs_entering,6
+truncation_share_lora,2.0371428571428574
+truncation_share_lora_low,1.7575990887492359
+truncation_share_lora_high,2.3968264681682605
 lora_minus_full,-0.006166666666666665
 lora_minus_full_low,-0.01708617771661465
 lora_minus_full_high,0.00475284438328132

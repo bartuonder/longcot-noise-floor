@@ -134,6 +134,43 @@ def tercile_accuracy(reference: Loaded) -> dict[str, float]:
     }
 
 
+def tercile_rows(
+    model_id: str, scheme: str, reference: Loaded, quantized: Loaded
+) -> list[dict[str, Any]]:
+    """Accuracy of the three length terciles before and after quantization (post-hoc).
+
+    Terciles are fixed by bf16 response length. The relative change is the change in
+    accuracy divided by the bf16 accuracy of the tercile, with a paired bootstrap over its
+    questions.
+    """
+    order = np.argsort(reference.lengths, kind="stable")
+    third = len(order) // 3
+    parts = {"short": order[:third], "middle": order[third:-third], "long": order[-third:]}
+    rows = []
+    for name, index in parts.items():
+        before = reference.evaluation.accuracy[index]
+        after = quantized.evaluation.accuracy[index]
+        resampled = stats.resample_indices(len(index))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            draws = after[resampled].mean(axis=1) / before[resampled].mean(axis=1) - 1
+        draws = draws[np.isfinite(draws)]
+        low, high = np.percentile(draws, [2.5, 97.5])
+        rows.append(
+            {
+                "model_id": model_id,
+                "scheme": scheme,
+                "tercile": name,
+                "questions": len(index),
+                "bf16": float(before.mean()),
+                "quantized": float(after.mean()),
+                "relative_change": float(after.mean() / before.mean() - 1),
+                "relative_low": float(low),
+                "relative_high": float(high),
+            }
+        )
+    return rows
+
+
 def nll_rows(study: Study) -> list[dict[str, Any]]:
     """Teacher-forced NLL by response position of every serving variant."""
     rows = []
@@ -226,6 +263,12 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
         values["rq4_runs_entering"] = len(share["per_run"])
         if share["share"]:
             values |= interval("truncation_share", share["share"])
+    if base and len(lora) == len(CELLS):
+        # Post-hoc: the preregistered rule names the full runs only.
+        share = decisions.rq4(base.evaluation, lora)
+        values["rq4_lora_runs_entering"] = len(share["per_run"])
+        if share["share"]:
+            values |= interval("truncation_share_lora", share["share"])
 
     if base and len(full) == len(lora) == len(CELLS):
         result = decisions.rq2(base.evaluation, full, lora, replicates)
@@ -280,6 +323,7 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
         values |= interval("delta_large", result["delta_large"])
 
     quantization = []
+    terciles = []
     for model_id in ("base-0.5b", "lora-d1-t1", "full-d1-t1"):
         reference = study.get(f"{model_id}.bf16")
         for key in sorted(study.found):
@@ -296,8 +340,10 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
                 | interval("long_minus_short", result["long_minus_short"])
                 | tercile_accuracy(reference)
             )
+            terciles += tercile_rows(model_id, scheme, reference, quantized)
     if quantization:
         write_csv(out / "quantization_accuracy.csv", quantization)
+        write_csv(out / "quantization_terciles.csv", terciles)
     if nll := nll_rows(study):
         write_csv(out / "quantization_nll.csv", nll)
 
