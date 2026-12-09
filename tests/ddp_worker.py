@@ -3,6 +3,7 @@
 Uses CPU and gloo, or NCCL when there is one GPU per process.
 """
 
+import gc
 import os
 import sys
 from pathlib import Path
@@ -67,6 +68,10 @@ def main(out: Path) -> None:
             results[f"{method}:{sync}"] = (loss, gradients(model))
         if dist.get_rank() == 0:
             torch.save(results, out / "gradients.pt")
+    # Free the wrapped modules first, then wait for the other rank, so that no
+    # communication thread is still running when the process group goes away.
+    gc.collect()
+    dist.barrier()
     dist.destroy_process_group()
 
 

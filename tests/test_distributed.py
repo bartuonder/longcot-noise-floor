@@ -31,7 +31,8 @@ def torchrun(processes: int, out: Path) -> None:
     command = [sys.executable, "-m", "torch.distributed.run", "--master_addr=127.0.0.1"]
     command += [f"--master_port={port}", f"--nproc_per_node={processes}"]
     command += ["-m", "tests.ddp_worker", str(out)]
-    environment = os.environ | {"OMP_NUM_THREADS": "1"}
+    # Gloo picks a network interface from the host name; loopback is always there.
+    environment = {"GLOO_SOCKET_IFNAME": "lo"} | os.environ | {"OMP_NUM_THREADS": "1"}
     done = subprocess.run(
         command, cwd=REPO, env=environment, capture_output=True, text=True, timeout=600
     )
