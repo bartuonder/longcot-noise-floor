@@ -368,6 +368,24 @@ def extension_job(label: str, run_ids: Sequence[str], gpu_type: str, hours: floa
     )
 
 
+def longmatch_job(gpu_type: str, hours: float) -> Job:
+    """Full fine-tuning of `full-d1-t1` on the long traces of the problems of the short set."""
+    run = Run("full-longmatch-d1-t1", "full", 1, 1, hours=hours)
+    job = training_job(run, gpu_type)
+    old = "train_data={volume}/data/subset1.parquet"
+    new = "train_data={volume}/data/longmatch_subset1.parquet"
+    stages = [
+        stage.model_copy(
+            update={"command": [new if part == old else part for part in stage.command]}
+        )
+        for stage in job.stages
+    ]
+    assert any(new in stage.command for stage in stages)
+    return job.model_copy(
+        update={"stages": stages, "purpose": "matched long-trace control (post-hoc)"}
+    )
+
+
 def write_job(job: Job, folder: Path) -> Path:
     path = folder / f"{job.run_id}.yaml"
     data = job.model_dump(mode="json", exclude_defaults=True)
@@ -396,6 +414,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     short.add_argument("--method", choices=("full", "lora"), required=True)
     short.add_argument("--gpu-type", required=True)
     short.add_argument("--hours", type=float, required=True)
+    match = commands.add_parser("longmatch")
+    match.add_argument("--gpu-type", required=True)
+    match.add_argument("--hours", type=float, required=True)
     extension = commands.add_parser("extension")
     extension.add_argument("--label", required=True)
     extension.add_argument("--runs", nargs="+", required=True)
@@ -411,6 +432,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         jobs = [lr_pilot_job(args.gpu_type, args.hours)]
     elif args.kind == "short":
         jobs = [short_job(args.method, args.gpu_type, args.hours)]
+    elif args.kind == "longmatch":
+        jobs = [longmatch_job(args.gpu_type, args.hours)]
     elif args.kind == "extension":
         jobs = [extension_job(args.label, args.runs, args.gpu_type, args.hours)]
     else:

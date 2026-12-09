@@ -1,7 +1,7 @@
 """The short chain-of-thought control and the 32k continuation (post-hoc jobs)."""
 
 from eval.extend import TOTAL_LIMIT, needs_continuation, room
-from scripts.make_jobs import extension_job, short_job
+from scripts.make_jobs import extension_job, longmatch_job, short_job
 from scripts.pod.supervisor import fill
 from src.common.config import load_config
 from src.data.short import check_answers, problem_key
@@ -66,3 +66,15 @@ def test_answer_check_keeps_only_boxed_solutions_that_agree_with_the_answer():
 
 def test_problem_key_ignores_spacing():
     assert problem_key("Find  x.\n") == problem_key("Find x.")
+
+
+def test_longmatch_job_is_full_d1_t1_on_the_matched_long_traces():
+    job = longmatch_job("G", 1.0)
+    command = fill({s.name: s.command for s in job.stages}["train"], {"volume": "/v", "out": "/o"})
+    overrides = command[command.index("--set") + 1 :]
+    config = load_config(command[command.index("--config") + 1], TrainConfig, overrides)
+    assert config.run_id == "full-longmatch-d1-t1"
+    assert (config.method, config.seed, config.epochs) == ("full", 1, 4)
+    assert config.train_data == "/v/data/longmatch_subset1.parquet"
+    assert config.validation_data == "/v/data/validation.parquet"
+    assert config.optim.learning_rate == 5e-5
