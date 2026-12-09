@@ -17,7 +17,7 @@ from eval.stats import Evaluation
 from scripts.tables import read_csv
 
 # Suffixes of the model ids written by the quantization measurements.
-SCHEMES = ("bf16", "fp8", "fp8kv", "awq")
+SCHEMES = ("bf16", "fp8", "fp8kv", "fp8kvcal", "awq")
 
 
 def is_variant(model_id: str) -> bool:

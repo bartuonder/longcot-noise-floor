@@ -12,6 +12,7 @@ import pytest
 
 from eval.benchmarks import Question
 from eval.generate import Completion, StubGenerator
+from scripts.report import tex
 from scripts.report.runs import find_evaluations
 from scripts.tables import read_csv
 from serve import evaluate, kv_scales, quant_report, quantize
@@ -134,3 +135,9 @@ def test_calibrated_kv_scales_are_applied_around_the_attention_kernel():
     impl.kv_cache_dtype = "auto"
     assert wrapped(impl, layer, None, None, None, None, metadata).eq(1).all()
     assert seen[-1] == 0.5
+
+
+def test_post_hoc_variants_are_marked_in_the_tables():
+    assert tex.posthoc("fp8kvcal") == "fp8kvcal (post-hoc)"
+    assert tex.posthoc("base-0.5b-recheck.bf16").endswith("(post-hoc)")
+    assert tex.posthoc("fp8kv") == "fp8kv"

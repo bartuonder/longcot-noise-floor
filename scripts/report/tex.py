@@ -152,6 +152,12 @@ SETTING_MACROS = (
 )
 
 
+def posthoc(name: str) -> str:
+    """Mark the serving variants that were added after the results were seen."""
+    added = name.endswith(("fp8kvcal", "-recheck", "-recheck.bf16"))
+    return f"{name} (post-hoc)" if added else name
+
+
 def _optional(path: Path) -> list[dict[str, str]]:
     return read_csv(path) if path.exists() else []
 
@@ -258,7 +264,7 @@ def learning_table(analysis: Path) -> str:
 def quantization_table(analysis: Path) -> str:
     body = []
     for r in _optional(analysis / "quantization_accuracy.csv"):
-        cells = [escape(r["model_id"]), escape(r["scheme"])]
+        cells = [escape(r["model_id"]), escape(posthoc(r["scheme"]))]
         for name in ("delta", "long_minus_short"):
             low, high = signed(r[f"{name}_low"]), signed(r[f"{name}_high"])
             cells.append(f"{signed(r[name])} [{low}, {high}]")
@@ -283,7 +289,8 @@ def nll_table(analysis: Path) -> str:
         variants.setdefault(r["model_id"], {})[int(r["position_from"])] = r["mean_nll"]
     positions = sorted({p for bins in variants.values() for p in bins})
     body = [
-        [escape(name)] + [f"{float(bins[p]):.3f}" if p in bins else "--" for p in positions]
+        [escape(posthoc(name))]
+        + [f"{float(bins[p]):.3f}" if p in bins else "--" for p in positions]
         for name, bins in variants.items()
     ]
     return table(["Variant", *map(str, positions)], body, "l" + "r" * len(positions))

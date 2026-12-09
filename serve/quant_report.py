@@ -57,7 +57,9 @@ def collect(runs: Sequence[Path], price_per_hour: float) -> list[dict[str, Any]]
             log = run / "logs" / f"eval-{folder.name}.log"
             text = log.read_text(encoding="utf-8", errors="replace")
             rows[folder.name] = variant_row(folder, text, price_per_hour)
-    return list(rows.values())
+    # Later jobs add schemes to a model; keep the rows of one model together.
+    models = list(dict.fromkeys(row["model_id"] for row in rows.values()))
+    return sorted(rows.values(), key=lambda row: models.index(row["model_id"]))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
