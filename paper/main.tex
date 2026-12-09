@@ -259,6 +259,21 @@ the difference of the rounded rates shown.
 \figureif{outcomes.pdf}{How responses end.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
 
+\paragraph{RQ4, finished responses (post-hoc).} The truncation share says where the wrong
+answers fall; it does not say whether the answers that do finish are as good as before. Among
+the responses that finish, accuracy is \FinAccBase\% for the base model (\FinShareBase\% of its
+responses finish), \FinAccFull\% for full fine-tuning (\FinShareFull\%) and \FinAccLora\% for
+LoRA (\FinShareLora\%), as means over the six runs of each type. For each question we took
+the accuracy over its finished samples and compared the trained model with the base model on
+the questions for which both have at least one finished sample (on average \FinQuestionsFull{}
+questions for full fine-tuning and \FinQuestionsLora{} for LoRA), with a paired bootstrap over
+questions: the difference is \FinDiffFull{} points [\FinDiffFullLow{}, \FinDiffFullHigh{}] for
+full fine-tuning and \FinDiffLora{} [\FinDiffLoraLow{}, \FinDiffLoraHigh{}] for LoRA. The data
+therefore show a loss of accuracy among the finished responses as well; the loss is not only
+a matter of responses that do not finish. The verdict ``truncation-dominated'' is unchanged,
+since it concerns the accounting of the loss. The comparison is conditional on finishing,
+which depends on the model, so it is descriptive.
+
 \paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}. A correct MATH-500
 answer of the base model costs \BaseTokensPerCorrect{} generated tokens; for the trained 0.5B
 models it costs between \TrainedTokensPerCorrectLow{} and \TrainedTokensPerCorrectHigh{}.

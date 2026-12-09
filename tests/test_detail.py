@@ -267,3 +267,31 @@ def test_minus_signs_in_text_cannot_end_a_line():
     )
     assert tex.tied_minus(r"\ensuremath{5\times 10^{-5}}") == r"\ensuremath{5\times 10^{-5}}"
     assert tex.tied_minus("Long $-$ short") == "Long $-$ short"
+
+
+def test_finished_macros_read_the_group_rows(tmp_path):
+    rows = [
+        {
+            "group": "base",
+            "run_id": "base-0.5b",
+            "finished_share": "0.95",
+            "finished_accuracy": "0.32",
+        },
+        {
+            "group": "full",
+            "run_id": "mean",
+            "finished_share": "0.7",
+            "finished_accuracy": "0.2",
+            "questions_paired": "481.5",
+            "difference": "-0.15",
+            "difference_low": "-0.17",
+            "difference_high": "-0.12",
+        },
+    ]
+    for r in rows:
+        for key in ("questions_paired", "difference", "difference_low", "difference_high"):
+            r.setdefault(key, "")
+    write(tmp_path / "finished.csv", rows)
+    made = detail.finished_accuracy(tmp_path)
+    assert made["FinAccBase"] == "32.0" and made["FinShareFull"] == "70.0"
+    assert made["FinDiffFull"] == "-15.0" and made["FinQuestionsFull"] == "482"

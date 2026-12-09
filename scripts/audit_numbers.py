@@ -74,6 +74,8 @@ class Evaluation:
     tokens_per_correct: float
     outcomes: dict[str, float]  # shares of the four ways a response can end
     budget: dict[int, float]  # accuracy counting only responses finished within a budget
+    finished_n: np.ndarray  # per question: finished samples
+    finished_c: np.ndarray  # per question: finished samples graded correct
 
     @property
     def accuracy(self) -> float:
@@ -125,6 +127,8 @@ def load_evaluation(path: Path, loops: bool = True) -> Evaluation:
         sum(r["num_tokens"] for r in rows) / total_correct if total_correct else float("inf"),
         outcomes,
         budget,
+        column(stopped) * len(per_question[names[0]]),
+        column(lambda r: stopped(r) and correct(r)) * len(per_question[names[0]]),
     )
 
 
@@ -811,6 +815,51 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
     audit_kernel_and_cost(study, repo, values)
 
 
+def audit_extra(study: Study, models: dict[str, Evaluation], repo: Path, values: dict) -> None:
+    """Post-hoc analyses added in v1.1: finished-only accuracy."""
+    base = models["base-0.5b"]
+    samples = 4
+    shares, accuracies = {}, {}
+    differences = {}
+    for method in ("full", "lora"):
+        per_run, shares[method], accuracies[method] = [], [], []
+        for run in runs_of(models, method).values():
+            both = (run.finished_n > 0) & (base.finished_n > 0)
+            gap = np.zeros(len(both))
+            gap[both] = (
+                run.finished_c[both] / run.finished_n[both]
+                - base.finished_c[both] / base.finished_n[both]
+            )
+            per_run.append((gap, both.astype(float)))
+            shares[method].append(run.finished_n.sum() / (len(both) * samples))
+            accuracies[method].append(run.finished_c.sum() / run.finished_n.sum())
+        idx = draws(len(base.finished_n), SEED + 3)
+        resampled = np.mean([g[idx].sum(axis=1) / v[idx].sum(axis=1) for g, v in per_run], axis=0)
+        point = float(np.mean([g.sum() / v.sum() for g, v in per_run]))
+        low, high = interval(point, resampled)
+        differences[method] = (point, low, high, float(np.mean([v.sum() for _, v in per_run])))
+    check(
+        "FinAccBase",
+        number(values["FinAccBase"]),
+        100 * base.finished_c.sum() / base.finished_n.sum(),
+    )
+    check(
+        "FinShareBase",
+        number(values["FinShareBase"]),
+        100 * base.finished_n.sum() / (len(base.finished_n) * samples),
+    )
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        check(f"FinAcc{title}", number(values[f"FinAcc{title}"]), 100 * np.mean(accuracies[method]))
+        check(f"FinShare{title}", number(values[f"FinShare{title}"]), 100 * np.mean(shares[method]))
+        point, low, high, questions = differences[method]
+        check(f"FinDiff{title}", number(values[f"FinDiff{title}"]), 100 * point)
+        check(f"FinDiff{title}Low", number(values[f"FinDiff{title}Low"]), 100 * low, 0.25)
+        check(f"FinDiff{title}High", number(values[f"FinDiff{title}High"]), 100 * high, 0.25)
+        check(f"FinQuestions{title}", number(values[f"FinQuestions{title}"]), questions, 0.51)
+        # The text says that accuracy also fell among finished responses.
+        check(f"FinDiff{title} is below zero (interval)", 1, float(high < 0), 0)
+
+
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
     """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
     kernel = csv_rows(repo / "results/system/kernel.csv")
@@ -1039,6 +1088,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_variance(study, models, paper)
     audit_quantization(study, paper, values)
     audit_detail(study, models, repo, values)
+    audit_extra(study, models, repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]

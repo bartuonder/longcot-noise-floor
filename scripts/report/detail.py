@@ -63,6 +63,20 @@ NAMES = (
     "ReportLargeRelation",
     "LuoVersion",
     "LuoDate",
+    "FinAccBase",
+    "FinAccFull",
+    "FinAccLora",
+    "FinShareBase",
+    "FinShareFull",
+    "FinShareLora",
+    "FinDiffFull",
+    "FinDiffFullLow",
+    "FinDiffFullHigh",
+    "FinDiffLora",
+    "FinDiffLoraLow",
+    "FinDiffLoraHigh",
+    "FinQuestionsFull",
+    "FinQuestionsLora",
     "NondetDiffLora",
     "NondetRawFull",
     "NondetRawLora",
@@ -320,6 +334,24 @@ def versions(root: Path) -> dict[str, str]:
     return made
 
 
+def finished_accuracy(analysis: Path) -> dict[str, str]:
+    """Accuracy among finished responses (post-hoc): `finished.csv` of `scripts.report.extra`."""
+    made = {}
+    for r in tex._optional(analysis / "finished.csv"):
+        if r["group"] == "base":
+            made["FinAccBase"] = tex.points(r["finished_accuracy"])
+            made["FinShareBase"] = tex.points(r["finished_share"])
+        elif r["run_id"] == "mean":
+            title = r["group"].title()
+            made[f"FinAcc{title}"] = tex.points(r["finished_accuracy"])
+            made[f"FinShare{title}"] = tex.points(r["finished_share"])
+            made[f"FinDiff{title}"] = tex.signed(r["difference"])
+            made[f"FinDiff{title}Low"] = tex.signed(r["difference_low"])
+            made[f"FinDiff{title}High"] = tex.signed(r["difference_high"])
+            made[f"FinQuestions{title}"] = str(int(float(r["questions_paired"]) + 0.5))
+    return made
+
+
 def luo_version(root: Path) -> dict[str, str]:
     """The arXiv version of the replicated study that was read, from the verification log."""
     path = Path(root) / "docs" / "verification.md"
@@ -360,6 +392,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         single_runs(analysis),
         run_spread(analysis),
         repeats(analysis),
+        finished_accuracy(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),
