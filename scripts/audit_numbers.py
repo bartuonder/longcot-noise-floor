@@ -940,6 +940,35 @@ def audit_noise_sources(study: Study, models: dict[str, Evaluation], values: dic
     )
 
 
+def audit_relative_loss(study: Study, models: dict[str, Evaluation], values: dict) -> None:
+    """RQ6: relative loss of the LoRA runs of subset 1 / seed 1, and the paired gap."""
+    small_base, large_base = models["base-0.5b"].correct, study.get("base-1.5b").correct
+    small, large = models["lora-d1-t1"].correct, models["lora-1.5b-d1-t1"].correct
+    six = np.mean([e.correct for e in runs_of(models, "lora").values()], axis=0)
+    idx = draws(len(small), SEED + 5)
+
+    def ratio(trained: np.ndarray, base: np.ndarray) -> np.ndarray:
+        return trained[idx].mean(axis=1) / base[idx].mean(axis=1) - 1
+
+    for name, trained, base in (
+        ("RelLossSmall", small, small_base),
+        ("RelLossSix", six, small_base),
+        ("RelLossLarge", large, large_base),
+    ):
+        low, high = np.percentile(100 * ratio(trained, base), [2.5, 97.5])
+        check(name, number(values[name]), 100 * (trained.mean() / base.mean() - 1), 0.051)
+        check(f"{name}Low", number(values[f"{name}Low"]), low, 0.6)
+        check(f"{name}High", number(values[f"{name}High"]), high, 0.6)
+    gap = 100 * (ratio(large, large_base) - ratio(small, small_base))
+    point = 100 * ((large.mean() / large_base.mean()) - (small.mean() / small_base.mean()))
+    low, high = np.percentile(gap, [2.5, 97.5])
+    check("RelLossGap", number(values["RelLossGap"]), point, 0.051)
+    check("RelLossGapLow", number(values["RelLossGapLow"]), low, 0.8)
+    check("RelLossGapHigh", number(values["RelLossGapHigh"]), high, 0.8)
+    # The text says that the 1.5B model loses less in relative terms: the interval must agree.
+    check("RelLossGap interval above zero", 1, float(low > 0), 0)
+
+
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
     """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
     kernel = csv_rows(repo / "results/system/kernel.csv")
@@ -1170,6 +1199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_detail(study, models, repo, values)
     audit_extra(study, models, repo, values)
     audit_noise_sources(study, models, values)
+    audit_relative_loss(study, models, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]

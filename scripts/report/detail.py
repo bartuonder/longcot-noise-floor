@@ -83,6 +83,18 @@ NAMES = (
     "NoiseTrainedRatioLoraHigh",
     "NoiseLeastPooled",
     "NoiseLeastTrained",
+    "RelLossSmall",
+    "RelLossSmallLow",
+    "RelLossSmallHigh",
+    "RelLossSix",
+    "RelLossSixLow",
+    "RelLossSixHigh",
+    "RelLossLarge",
+    "RelLossLargeLow",
+    "RelLossLargeHigh",
+    "RelLossGap",
+    "RelLossGapLow",
+    "RelLossGapHigh",
     "AdapterExclusion",
     "FinAccBase",
     "FinAccFull",
@@ -391,6 +403,23 @@ def noise_sources(analysis: Path) -> dict[str, str]:
     return made
 
 
+def relative_loss(analysis: Path) -> dict[str, str]:
+    """RQ6: change of accuracy relative to the base model of the same size (post-hoc)."""
+    names = {
+        "0.5B LoRA subset 1 seed 1": "RelLossSmall",
+        "0.5B LoRA six runs": "RelLossSix",
+        "1.5B LoRA subset 1 seed 1": "RelLossLarge",
+        "1.5B minus 0.5B, LoRA subset 1 seed 1": "RelLossGap",
+    }
+    made = {}
+    for r in tex._optional(analysis / "relative_loss.csv"):
+        name = names[r["comparison"]]
+        made[name] = tex.signed(r["relative_change"])
+        made[f"{name}Low"] = tex.signed(r["relative_low"])
+        made[f"{name}High"] = tex.signed(r["relative_high"])
+    return made
+
+
 def adapter_exclusion(analysis: Path) -> dict[str, str]:
     """RQ3: which effects of the smallest size the interval of LoRA minus full excludes."""
     values = {r["name"]: r["value"] for r in tex._optional(analysis / "values.csv")}
@@ -476,6 +505,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         finished_accuracy(analysis),
         noise_sources(analysis),
         adapter_exclusion(analysis),
+        relative_loss(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),

@@ -373,6 +373,15 @@ response position.}
 
 \paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
 base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
+Relative to the base model of the same size (post-hoc), the LoRA run of the first subset and
+seed loses \RelLossLarge\% [\RelLossLargeLow{}, \RelLossLargeHigh{}] of the accuracy at 1.5B
+and \RelLossSmall\% [\RelLossSmallLow{}, \RelLossSmallHigh{}] at 0.5B (\RelLossSix\% as the mean of
+the six LoRA runs of the 0.5B model). The relative loss at 1.5B minus that at 0.5B is
+\RelLossGap{} points of the relative change [\RelLossGapLow{}, \RelLossGapHigh{}]. The
+intervals resample questions only: each model is one run, so they do not include
+run-to-run variation, which at 0.5B is of the order of the noise reported above. With one
+run per size, the data show that this 1.5B run lost less in relative terms than the 0.5B
+run, not that scale protects against the degradation.
 
 \section{System measurements}
 Each table names the GPU type and pod of its rows in a note below it; numbers from different

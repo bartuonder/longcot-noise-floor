@@ -355,3 +355,36 @@ def test_adapter_exclusion_names_what_the_interval_excludes(tmp_path):
 def test_tables_of_intervals_say_they_are_not_corrected(tmp_path):
     assert "not corrected for multiple comparisons" in detail.quantization_note(tmp_path)
     assert "not corrected for multiple comparisons" in detail.terciles_note(tmp_path)
+
+
+def test_relative_loss_macros(tmp_path):
+    rows = [
+        {
+            "comparison": "0.5B LoRA subset 1 seed 1",
+            "relative_change": "-0.55",
+            "relative_low": "-0.61",
+            "relative_high": "-0.49",
+        },
+        {
+            "comparison": "0.5B LoRA six runs",
+            "relative_change": "-0.57",
+            "relative_low": "-0.61",
+            "relative_high": "-0.52",
+        },
+        {
+            "comparison": "1.5B LoRA subset 1 seed 1",
+            "relative_change": "-0.23",
+            "relative_low": "-0.27",
+            "relative_high": "-0.18",
+        },
+        {
+            "comparison": "1.5B minus 0.5B, LoRA subset 1 seed 1",
+            "relative_change": "0.32",
+            "relative_low": "0.25",
+            "relative_high": "0.39",
+        },
+    ]
+    write(tmp_path / "relative_loss.csv", rows)
+    made = detail.relative_loss(tmp_path)
+    assert made["RelLossSmall"] == "-55.0" and made["RelLossLargeLow"] == "-27.0"
+    assert made["RelLossGap"] == "+32.0"

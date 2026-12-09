@@ -144,11 +144,69 @@ def noise_sensitivity_rows(study: Study) -> list[dict[str, Any]]:
     return rows
 
 
+def relative_loss(
+    base: np.ndarray, runs: Sequence[np.ndarray], index: np.ndarray
+) -> stats.Interval:
+    """Accuracy of the mean of `runs` over that of `base`, minus one, resampling questions."""
+    trained = np.mean(runs, axis=0)
+    draws = trained[index].mean(axis=1) / base[index].mean(axis=1) - 1
+    return stats.percentile_interval(float(trained.mean() / base.mean() - 1), draws)
+
+
+def relative_rows(study: Study) -> list[dict[str, Any]]:
+    """Relative loss of the LoRA runs of subset 1 / seed 1 against the base model of their size.
+
+    The same resampled questions are used for all models, so the difference between the two
+    relative losses has a paired interval as well.
+    """
+    small_base = study.get("base-0.5b").evaluation.accuracy
+    large_base = study.get("base-1.5b").evaluation.accuracy
+    small = study.get("lora-d1-t1").evaluation.accuracy
+    large = study.get("lora-1.5b-d1-t1").evaluation.accuracy
+    six = [study.get(f"lora-d{subset}-t{seed}").evaluation.accuracy for subset, seed in CELLS]
+    index = stats.resample_indices(len(small_base))
+    rows = []
+    for label, base, runs in (
+        ("0.5B LoRA subset 1 seed 1", small_base, [small]),
+        ("0.5B LoRA six runs", small_base, six),
+        ("1.5B LoRA subset 1 seed 1", large_base, [large]),
+    ):
+        interval = relative_loss(base, runs, index)
+        rows.append(
+            {
+                "comparison": label,
+                "base_accuracy": base.mean(),
+                "accuracy": np.mean(runs, axis=0).mean(),
+                "relative_change": interval.mean,
+                "relative_low": interval.low,
+                "relative_high": interval.high,
+            }
+        )
+    gap = (
+        relative_loss(large_base, [large], index).mean
+        - relative_loss(small_base, [small], index).mean
+    )
+    draws = (large[index].mean(axis=1) / large_base[index].mean(axis=1)) - (
+        small[index].mean(axis=1) / small_base[index].mean(axis=1)
+    )
+    interval = stats.percentile_interval(float(gap), draws)
+    rows.append(
+        {
+            "comparison": "1.5B minus 0.5B, LoRA subset 1 seed 1",
+            "relative_change": interval.mean,
+            "relative_low": interval.low,
+            "relative_high": interval.high,
+        }
+    )
+    return rows
+
+
 def write(study: Study, out: Path) -> None:
     out = Path(out)
     write_csv(out / "finished.csv", finished_rows(study))
     write_csv(out / "noise_models.csv", noise_model_rows(study))
     write_csv(out / "noise_sensitivity.csv", noise_sensitivity_rows(study))
+    write_csv(out / "relative_loss.csv", relative_rows(study))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
