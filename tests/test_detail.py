@@ -350,3 +350,8 @@ def test_adapter_exclusion_names_what_the_interval_excludes(tmp_path):
     assert "advantage of LoRA of that size is excluded" in both and "disadvantage" in both
     wide = note(-0.05, 0.03)
     assert "does not exclude an advantage" in wide and "disadvantage" not in wide
+
+
+def test_tables_of_intervals_say_they_are_not_corrected(tmp_path):
+    assert "not corrected for multiple comparisons" in detail.quantization_note(tmp_path)
+    assert "not corrected for multiple comparisons" in detail.terciles_note(tmp_path)

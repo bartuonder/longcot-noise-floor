@@ -16,6 +16,7 @@ import numpy as np
 
 from eval.decisions import SMALLEST_EFFECT
 from eval.reference import REPORTED_MATH, SANITY_BAND
+from eval.stats import LEVEL
 from scripts.report import tex
 
 MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
@@ -124,6 +125,12 @@ NAMES = (
 
 def is_posthoc(row: Mapping[str, str]) -> bool:
     return row["scheme"] in POSTHOC_SCHEMES
+
+
+NO_CORRECTION = (
+    f"The intervals are not corrected for multiple comparisons: each is a separate "
+    f"{100 * LEVEL:.0f}\\% interval, so with so many of them some may exclude zero by chance."
+)
 
 
 def one_decimal(value: float) -> str:
@@ -513,7 +520,7 @@ def terciles_note(analysis: Path) -> str:
         + ", ".join(tex.points(str(accuracy[t])) for t in TERCILES if t in accuracy)
         for model, accuracy in start.items()
     )
-    return text + ".\n"
+    return text + ". " + NO_CORRECTION + "\n"
 
 
 def quantization_note(analysis: Path) -> str:
@@ -525,7 +532,7 @@ def quantization_note(analysis: Path) -> str:
         "length). Short and long bf16: accuracy of those thirds in bf16. "
     )
     if not rows:
-        return text + "\n"
+        return text + NO_CORRECTION + "\n"
     text += (
         "The preregistered rule supports the hypothesis for a row if the long $-$ short "
         "interval lies below zero. "
@@ -539,7 +546,7 @@ def quantization_note(analysis: Path) -> str:
             f"{label} ({n['Variants']}): interval below zero in {n['LongWorse']}, includes "
             f"zero in {n['Undetermined']}, above zero in {n['ShortWorse']}. "
         )
-    return text.rstrip() + "\n"
+    return text.rstrip() + " " + NO_CORRECTION + "\n"
 
 
 def variance_note(analysis: Path) -> str:
