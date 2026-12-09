@@ -92,3 +92,17 @@ def test_cost_and_quantization_macros_summarise_the_analysis_tables():
     parts = [int(values[n]) for n in ("QuantLongWorse", "QuantShortWorse", "QuantUndetermined")]
     assert sum(parts) == int(values["QuantVariants"])
     assert re.fullmatch(r"[-+]\d+\.\d \[[-+]\d+\.\d, [-+]\d+\.\d\]", values["QuantBaseAwq"])
+
+
+def test_every_table_and_figure_is_referred_to_before_it_appears():
+    source = (REPO / "paper" / "main.tex").read_text(encoding="utf-8")
+    body = source[source.index(r"\begin{document}") :]
+    floats = re.findall(r"\\(tableif|figureif)\{([^}]+)\}", body)
+    assert len(floats) >= 20
+    for kind, name in floats:
+        prefix = "tab" if kind == "tableif" else "fig"
+        call = body.index(rf"\{kind}{{{name}}}")
+        label = re.escape(f"{prefix}:{name}")
+        refs = [m.start() for m in re.finditer(r"\\ref\{" + label + r"\}", body)]
+        assert refs, f"{prefix}:{name} is never referred to"
+        assert min(refs) < call, f"{prefix}:{name} is referred to only after it appears"

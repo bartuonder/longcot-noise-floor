@@ -16,6 +16,7 @@ from scripts.report.runs import is_variant
 from scripts.tables import read_csv
 from src.common.config import load_config
 from src.common.files import atomic_write_text
+from src.data.template import USER_SUFFIX
 from src.train.config import TrainConfig
 
 MISSING = r"\textbf{??}"
@@ -131,6 +132,7 @@ def settings(configs: Path) -> dict[str, str]:
         "Resamples": f"{RESAMPLES:,}",
         "IntervalLevel": f"{100 * LEVEL:.0f}",
         "SmallestEffect": f"{100 * SMALLEST_EFFECT:.0f}",
+        "PromptInstruction": rf"\texttt{{{escape(USER_SUFFIX.strip())}}}",
     }
 
 
@@ -150,6 +152,7 @@ SETTING_MACROS = (
     "Resamples",
     "IntervalLevel",
     "SmallestEffect",
+    "PromptInstruction",
     "GpuName",
 )
 
@@ -397,6 +400,62 @@ def wrapped_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     return "\n".join(lines)
 
 
+# What each decision rule is computed from; the rules themselves are quoted from the
+# preregistration, section 8.
+STATISTICS = {
+    "RQ1": "Per full run: Delta (trained minus base accuracy on MATH-500), mean response "
+    "length, change in the unfinished rate.",
+    "RQ2": "sigma_run / sigma_samp; reversal rate of pairs of runs.",
+    "RQ3": "Mean over matched pairs of LoRA minus full Delta.",
+    "RQ4": "Truncation share of the loss, with a paired bootstrap interval.",
+    "RQ5": "(a) Tokens per correct answer. (b) Long minus short tercile Delta of "
+    "quantized minus bf16.",
+    "RQ6": "Delta at 1.5B compared with the 0.5B LoRA run of the same subset and seed.",
+}
+RULE_VERDICTS = {
+    "RQ1": r"\VerdictOne{}",
+    "RQ2": r"\VerdictTwo{}",
+    "RQ3": r"\VerdictThree{}",
+    "RQ4": r"\VerdictFour{}",
+    "RQ5": r"(a) \VerdictFiveCost{}. (b) Supported for \QuantLongWorse{} of "
+    r"\QuantVariants{} variants.",
+    "RQ6": r"\VerdictSix{}",
+}
+
+
+def rule_text(text: str) -> str:
+    """Markdown inline code, escaping and the two comparison symbols, for one cell."""
+    paragraphs = [" ".join(p.split()) for p in text.strip().split("\n\n")]
+    quoted = [
+        re.sub(r'"([^"]*)"', "\N{LEFT DOUBLE QUOTATION MARK}\\1\N{RIGHT DOUBLE QUOTATION MARK}", p)
+        for p in paragraphs
+    ]
+    made = r" \par\smallskip{} ".join(inline(p) for p in quoted)
+    return made.replace(r"\textless{}=", r"$\leq$").replace(r"\textgreater{}=", r"$\geq$")
+
+
+def rules_table(prereg: Path) -> str:
+    """Decision rules, quoted from section 8 of the preregistration, with their verdicts."""
+    text = Path(prereg).read_text(encoding="utf-8")
+    section = text[text.index("## 8.") : text.index("## 9.")]
+    blocks = re.split(r"(?m)^\*\*(?=RQ\d)", section)[1:]
+    rows = []
+    for block in blocks:
+        heading, _, rule = block.partition("**")
+        name = heading.split(".")[0].split()[0]
+        rows.append([name, rule_text(STATISTICS[name]), rule_text(rule), RULE_VERDICTS[name]])
+    align = (
+        r"l>{\hsize=0.7\hsize\raggedright\arraybackslash}X"
+        r">{\hsize=1.9\hsize\raggedright\arraybackslash}X"
+        r">{\hsize=0.4\hsize\raggedright\arraybackslash}X"
+    )
+    lines = [rf"\footnotesize\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    lines += [r"RQ & Statistic & Decision rule (preregistration) & Verdict \\", r"\midrule"]
+    lines += [" & ".join(row) + r" \\" for row in rows]
+    lines += [r"\bottomrule", r"\end{tabularx}", ""]
+    return "\n".join(lines)
+
+
 def markdown_tables(path: Path) -> str:
     """The headings and tables of a Markdown file, for the appendix."""
     blocks: list[str] = []
@@ -427,7 +486,19 @@ def markdown_tables(path: Path) -> str:
 
 QUANT_MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
 QUANT_SCHEMES = {"fp8": "Weights", "fp8kv": "Kv", "fp8kvcal": "KvCal", "awq": "Awq"}
+REVERSAL_NAMES = (
+    "ReversalLoraFull",
+    "ReversalVsBaseFull",
+    "ReversalVsBaseLora",
+    "ReversalSubsetsLow",
+    "ReversalSubsetsHigh",
+    "ReversalFullSubsetsLow",
+    "ReversalFullSubsetsHigh",
+    "ReversalLoraSubsetsLow",
+    "ReversalLoraSubsetsHigh",
+)
 DERIVED_NAMES = (
+    *REVERSAL_NAMES,
     "BaseTokensPerCorrect",
     "TrainedTokensPerCorrectLow",
     "TrainedTokensPerCorrectHigh",
@@ -439,6 +510,30 @@ DERIVED_NAMES = (
     "QuantUndetermined",
     *(f"Quant{m}{s}" for m in QUANT_MODELS.values() for s in QUANT_SCHEMES.values()),
 )
+
+
+def reversal_macros(analysis: Path) -> dict[str, str]:
+    """Reversal rates the text quotes: matched LoRA against full, and between data subsets."""
+    rates = {r["comparison"]: float(r["rate"]) for r in _optional(analysis / "reversal.csv")}
+    if not rates:
+        return {}
+
+    def span(method: str) -> list[float]:
+        return [v for k, v in rates.items() if k.startswith(f"{method}_subset")]
+
+    both = span("full") + span("lora")
+    values = {
+        "ReversalLoraFull": rates["lora_vs_full_matched"],
+        "ReversalVsBaseFull": rates["full_vs_base"],
+        "ReversalVsBaseLora": rates["lora_vs_base"],
+        "ReversalSubsetsLow": min(both),
+        "ReversalSubsetsHigh": max(both),
+        "ReversalFullSubsetsLow": min(span("full")),
+        "ReversalFullSubsetsHigh": max(span("full")),
+        "ReversalLoraSubsetsLow": min(span("lora")),
+        "ReversalLoraSubsetsHigh": max(span("lora")),
+    }
+    return {name: f"{value:.2f}" for name, value in values.items()}
 
 
 def derived(analysis: Path) -> dict[str, str]:
@@ -461,6 +556,7 @@ def derived(analysis: Path) -> dict[str, str]:
             "CostRatioLow": f"{min(ratios):.1f}",
             "CostRatioHigh": f"{max(ratios):.1f}",
         }
+    values |= reversal_macros(analysis)
     quant = _optional(analysis / "quantization_accuracy.csv")
     for r in quant:
         model, scheme = QUANT_MODELS.get(r["model_id"]), QUANT_SCHEMES.get(r["scheme"])
@@ -514,6 +610,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
             atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", note + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
+    atomic_write_text(out / "table_rules.tex", rules_table(Path(docs) / "prereg.md"))
     atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
     return values
 
