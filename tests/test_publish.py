@@ -91,7 +91,17 @@ def test_dry_run_stages_every_model_and_the_dataset(project, capsys):
         encoding="utf-8"
     )
     assert "base_model: Qwen/Qwen2.5-0.5B-Instruct" in card
-    assert "Do not use" in card and "| math500 | 4 |" in card
+    assert card.startswith("---") and "| math500 | 4 |" in card
+    assert "not intended for use beyond studying it" in card and "lowered this model's" in card
+    assert "Learning rate 5e-5," in card and "paper source:" in card and "report" not in card
+    assert (
+        'AutoModelForCausalLM.from_pretrained("Bartu0nder/longcot-qwen2.5-0.5b-full-d1-t1"' in card
+    )
+    lora = (project / "staging" / "longcot-qwen2.5-0.5b-lora-d1-t1" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert 'revision="rev"' in lora or '"Qwen/Qwen2.5-0.5B-Instruct", "rev"' in lora
+    assert "PeftModel.from_pretrained(model" in lora
     assert "at most 16,384 new tokens" in card and "did not finish within that limit" in card
     dataset = project / "staging" / "longcot-noise-floor-generations"
     staged = [p.relative_to(dataset).as_posix() for p in dataset.rglob("*") if p.is_file()]
@@ -124,3 +134,25 @@ def test_a_forbidden_phrase_or_credential_blocks_the_upload(project, tmp_path):
     (tmp_path / "leak").mkdir()
     (tmp_path / "leak" / "notes.txt").write_text("token hf_" + "a" * 34)
     assert publish.scan(tmp_path / "leak", []) == ["notes.txt: looks like a credential"]
+
+
+def test_cards_only_replaces_the_readme_of_every_repository(project, tmp_path):
+    phrases = tmp_path / "phrases.txt"
+    phrases.write_text("no such phrase anywhere\n")
+    api = Api()
+    publish.main(
+        arguments(project, "--confirm", "--cards-only", "--phrases", str(phrases)), api=api
+    )
+    assert [name for name, _, _ in api.calls] == ["upload_file"] * 16
+    assert all(kwargs["path_in_repo"] == "README.md" for _, _, kwargs in api.calls)
+
+
+def test_the_opening_claim_is_refused_without_a_measured_loss():
+    row = {"model_id": "m", "eval_seed": "0", "benchmark": "math500", "delta_high": "0.01"}
+    with pytest.raises(SystemExit, match="not below"):
+        publish.intro([row], "m")
+    assert publish.intro([row | {"delta_high": "-0.02"}], "m").startswith("Research output")
+
+
+def test_rates_are_written_as_powers_of_ten():
+    assert publish.rate(2e-4) == "2e-4" and publish.rate(5e-5) == "5e-5"

@@ -97,6 +97,64 @@ def score_lines(summary: Sequence[Mapping[str, str]], model_id: str) -> list[str
     return lines
 
 
+def intro(summary: Sequence[Mapping[str, str]], model_id: str) -> str:
+    """The opening sentence; it states a loss, so it is refused unless the table shows one."""
+    row = next(
+        r
+        for r in summary
+        if r["model_id"] == model_id and r["eval_seed"] == "0" and r["benchmark"] == "math500"
+    )
+    if not row.get("delta_high") or float(row["delta_high"]) >= 0:
+        raise SystemExit(f"{model_id}: MATH-500 accuracy is not below the base model's")
+    return (
+        "Research output, not intended for use beyond studying it. Fine-tuning on long "
+        "reasoning traces lowered this model's MATH-500 accuracy well below its base model "
+        "(see the table below)."
+    )
+
+
+def rate(value: float) -> str:
+    """2e-4 rather than 0.0002."""
+    return f"{value:.0e}".replace("e-0", "e-")
+
+
+def usage(run: Run, base: str, revision: str) -> list[str]:
+    repo = repository(run)
+    if run.method == "full":
+        code = [
+            "from transformers import AutoModelForCausalLM, AutoTokenizer",
+            "",
+            f'tokenizer = AutoTokenizer.from_pretrained("{repo}")',
+            f'model = AutoModelForCausalLM.from_pretrained("{repo}", torch_dtype="bfloat16")',
+        ]
+    else:
+        code = [
+            "from peft import PeftModel",
+            "from transformers import AutoModelForCausalLM, AutoTokenizer",
+            "",
+            f'base, revision = "{base}", "{revision}"',
+            "tokenizer = AutoTokenizer.from_pretrained(base, revision=revision)",
+            "model = AutoModelForCausalLM.from_pretrained(",
+            '    base, revision=revision, torch_dtype="bfloat16"',
+            ")",
+            f'model = PeftModel.from_pretrained(model, "{repo}")',
+        ]
+    sampling = Sampling()
+    return [
+        "## Usage",
+        "",
+        "```python",
+        *code,
+        "```",
+        "",
+        f"The evaluation sampled with temperature {sampling.temperature} and top-p "
+        f"{sampling.top_p}, with top-k and the repetition penalty switched off (the base "
+        "model's `generation_config.json` sets top-k 20 and a penalty of 1.1), and allowed up "
+        f"to {sampling.max_new_tokens:,} new tokens.",
+        "",
+    ]
+
+
 def sampling_line(summary: Sequence[Mapping[str, str]], model_id: str) -> str:
     sampling = Sampling()
     row = next(
@@ -130,7 +188,7 @@ def model_card(
         "---",
         f"# {repository(run).split('/')[1]}",
         "",
-        WARNING,
+        intro(summary, run.run_id),
         "",
         "## Training",
         "",
@@ -141,11 +199,12 @@ def model_card(
         settings = config["lora"]
         lines.append(f"- Rank {settings['rank']}, alpha {settings['alpha']}")
     lines += [
-        f"- Learning rate {config['optim']['learning_rate']}, {config['epochs']} epochs, "
+        f"- Learning rate {rate(config['optim']['learning_rate'])}, {config['epochs']} epochs, "
         f"global batch {config['batch_size']}, maximum length {config['max_length']}",
         f"- Training seed {config['seed']}, data subset {run.subset}",
         f"- Code commit `{meta['git']['commit']}`, GPU {', '.join(meta['hardware']['gpus'])}",
         "",
+        *usage(run, base, config["model_revision"]),
         "## Data",
         "",
         f"{split['examples']:,} traces of `{TRAINING_DATA}` at revision "
@@ -163,7 +222,7 @@ def model_card(
         "## Licenses and links",
         "",
         f"The base model and `{TRAINING_DATA}` are published under Apache-2.0, and so is this "
-        f"model. Code, preregistration and report: {CODE}.",
+        f"model. Code, preregistration and paper source: {CODE}.",
         "",
         "Author: Bartu Önder.",
     ]
@@ -285,6 +344,19 @@ def upload(api: Any, folders: Mapping[str, Path], *, public: bool) -> None:
             api.update_repo_settings(repo_id, repo_type=kind, private=False)
 
 
+def upload_cards(api: Any, folders: Mapping[str, Path]) -> None:
+    """Replace only the card of each existing repository; weights and data stay as they are."""
+    for repo_id, folder in folders.items():
+        kind = "dataset" if repo_id == DATASET else "model"
+        api.upload_file(
+            path_or_fileobj=folder / "README.md",
+            path_in_repo="README.md",
+            repo_id=repo_id,
+            repo_type=kind,
+            commit_message="Update the card",
+        )
+
+
 def main(argv: Sequence[str] | None = None, api: Any = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=Path("results/runs"))
@@ -293,6 +365,7 @@ def main(argv: Sequence[str] | None = None, api: Any = None) -> None:
     parser.add_argument("--phrases", type=Path, help="forbidden phrases, one per line")
     parser.add_argument("--confirm", action="store_true", help="upload; default is a dry run")
     parser.add_argument("--public", action="store_true", help="make the repositories public")
+    parser.add_argument("--cards-only", action="store_true", help="upload only the cards")
     args = parser.parse_args(argv)
     if args.confirm and not args.phrases:
         raise SystemExit("--confirm needs --phrases")
@@ -316,7 +389,10 @@ def main(argv: Sequence[str] | None = None, api: Any = None) -> None:
         from huggingface_hub import HfApi
 
         api = HfApi()
-    upload(api, folders, public=args.public)
+    if args.cards_only:
+        upload_cards(api, folders)
+    else:
+        upload(api, folders, public=args.public)
 
 
 if __name__ == "__main__":
