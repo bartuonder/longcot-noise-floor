@@ -141,3 +141,15 @@ def test_post_hoc_variants_are_marked_in_the_tables():
     assert tex.posthoc("fp8kvcal") == "fp8kvcal (post-hoc)"
     assert tex.posthoc("base-0.5b-recheck.bf16").endswith("(post-hoc)")
     assert tex.posthoc("fp8kv") == "fp8kv"
+
+
+def test_system_table_marks_post_hoc_rows():
+    old = {"model_id": "base-0.5b", "scheme": "fp8kv"}
+    assert tex.marked(old) == old
+    assert tex.marked({"model_id": "base-0.5b", "scheme": "fp8kvcal"})["model_id"] == (
+        "base-0.5b (post-hoc)"
+    )
+    assert tex.marked({"model_id": "base-0.5b-recheck", "scheme": "bf16"})["model_id"].endswith(
+        "(post-hoc)"
+    )
+    assert tex.marked({"kernel": "x"}) == {"kernel": "x"}

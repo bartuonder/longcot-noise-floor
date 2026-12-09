@@ -317,11 +317,21 @@ def reversal_table(analysis: Path) -> str:
     return table(["Comparison", "Reversal rate"], body, "lr")
 
 
+def marked(row: dict[str, str]) -> dict[str, str]:
+    """Label the model of a serving row that was added after the results were seen."""
+    if "model_id" not in row:
+        return row
+    name = row["model_id"] + (f".{row['scheme']}" if "scheme" in row else "")
+    if posthoc(name) == name:
+        return row
+    return {**row, "model_id": f"{row['model_id']} (post-hoc)"}
+
+
 def csv_table(path: Path) -> str:
     """Any results CSV as a table; used for the system measurements."""
     rows = read_csv(path)
     header = [escape(name.replace("_", " ")) for name in rows[0]]
-    body = [[escape(value) for value in row.values()] for row in rows]
+    body = [[escape(value) for value in marked(row).values()] for row in rows]
     return table(header, body, "l" * len(header))
 
 
