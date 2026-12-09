@@ -7,11 +7,15 @@ tables from existing run outputs:
 """
 
 import argparse
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from eval import finished
+import numpy as np
+from scipy.stats import chi2, f
+
+from eval import decisions, finished, stats
 from scripts.report.analyze import CELLS, Study
 from scripts.tables import write_csv
 
@@ -68,9 +72,83 @@ def finished_rows(study: Study) -> list[dict[str, Any]]:
     return rows
 
 
+NOISE_MODELS = ("base-0.5b", "full-d1-t1")  # the models evaluated more than once
+
+
+def pod_of(study: Study, model_id: str, seed: int) -> str:
+    key = next(k for k in study.found if (k.model_id, k.eval_seed) == (model_id, seed))
+    meta = json.loads((study.found[key].parent / "meta.json").read_text(encoding="utf-8"))
+    return meta.get("hardware", {}).get("pod_id", "unknown")
+
+
+def noise_model_rows(study: Study) -> list[dict[str, Any]]:
+    """Where the measured evaluation noise comes from: models, evaluations, seeds, pods."""
+    rows = []
+    for model_id in NOISE_MODELS:
+        seeds = sorted(
+            k.eval_seed for k in study.found if k.model_id == model_id and k.benchmark == "math500"
+        )
+        values = np.array([study.get(model_id, seed=s).evaluation.accuracy.mean() for s in seeds])
+        analytic = np.mean(
+            [stats.sampling_variance(study.get(model_id, seed=s).evaluation) for s in seeds]
+        )
+        rows.append(
+            {
+                "model_id": model_id,
+                "evaluations": len(seeds),
+                "seeds": " ".join(map(str, seeds)),
+                "pods": len({pod_of(study, model_id, s) for s in seeds}),
+                "df": len(seeds) - 1,
+                "mean_accuracy": values.mean(),
+                "measured_sd": values.std(ddof=1),
+                "analytic_sd": analytic**0.5,
+            }
+        )
+    return rows
+
+
+def noise_sensitivity_rows(study: Study) -> list[dict[str, Any]]:
+    """The RQ2 decision rule with the noise taken from each model alone, or from none."""
+    base = study.get("base-0.5b")
+    full, lora = study.grid("full"), study.grid("lora")
+    replicates = {model_id: study.replicates(model_id) for model_id in NOISE_MODELS}
+    sources = {
+        "pooled": [replicates[m] for m in NOISE_MODELS],
+        "base": [replicates["base-0.5b"]],
+        "trained": [replicates["full-d1-t1"]],
+        "analytic": [],
+    }
+    rows = []
+    for source, groups in sources.items():
+        result = decisions.rq2(base.evaluation, full, lora, groups)
+        for method in ("full", "lora"):
+            noise, ratio = result["noise"][method], result["sigma_ratio"][method]
+            runs = len(full)
+            if noise.df is None:
+                least = float(np.sqrt(chi2.ppf(0.975, runs - 1) / (runs - 1)))
+            else:
+                least = float(np.sqrt(f.ppf(0.975, runs - 1, noise.df)))
+            rows.append(
+                {
+                    "source": source,
+                    "method": method,
+                    "noise_sd": noise.variance**0.5,
+                    "noise_df": "" if noise.df is None else noise.df,
+                    "ratio": ratio.mean,
+                    "ratio_low": ratio.low,
+                    "ratio_high": ratio.high,
+                    "least_detectable_ratio": least,
+                    "verdict": result["verdict"],
+                }
+            )
+    return rows
+
+
 def write(study: Study, out: Path) -> None:
     out = Path(out)
     write_csv(out / "finished.csv", finished_rows(study))
+    write_csv(out / "noise_models.csv", noise_model_rows(study))
+    write_csv(out / "noise_sensitivity.csv", noise_sensitivity_rows(study))
 
 
 def main(argv: Sequence[str] | None = None) -> None:

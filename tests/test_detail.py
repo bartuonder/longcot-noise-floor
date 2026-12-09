@@ -295,3 +295,43 @@ def test_finished_macros_read_the_group_rows(tmp_path):
     made = detail.finished_accuracy(tmp_path)
     assert made["FinAccBase"] == "32.0" and made["FinShareFull"] == "70.0"
     assert made["FinDiffFull"] == "-15.0" and made["FinQuestionsFull"] == "482"
+
+
+def test_noise_source_macros(tmp_path):
+    write(
+        tmp_path / "noise_models.csv",
+        [
+            {
+                "model_id": "base-0.5b",
+                "evaluations": "4",
+                "pods": "2",
+                "df": "3",
+                "measured_sd": "0.016",
+            },
+            {
+                "model_id": "full-d1-t1",
+                "evaluations": "4",
+                "pods": "2",
+                "df": "3",
+                "measured_sd": "0.003",
+            },
+        ],
+    )
+    sensitivity = [
+        {
+            "source": s,
+            "method": m,
+            "noise_df": "6" if s == "pooled" else "",
+            "ratio": "1.286",
+            "ratio_low": "0.8",
+            "ratio_high": "3.15",
+            "least_detectable_ratio": "2.4469",
+        }
+        for s in ("pooled", "trained")
+        for m in ("full", "lora")
+    ]
+    write(tmp_path / "noise_sensitivity.csv", sensitivity)
+    made = detail.noise_sources(tmp_path)
+    assert made["NoiseBaseSd"] == "1.6" and made["NoiseTrainedSd"] == "0.3"
+    assert made["NoisePooledDf"] == "6" and made["NoiseLeastPooled"] == "2.4"
+    assert made["NoiseTrainedRatioFull"] == "1.29" and made["NoiseTrainedRatioLoraHigh"] == "3.15"

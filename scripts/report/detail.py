@@ -63,6 +63,23 @@ NAMES = (
     "ReportLargeRelation",
     "LuoVersion",
     "LuoDate",
+    "NoiseBaseEvals",
+    "NoiseBaseDf",
+    "NoiseBasePods",
+    "NoiseBaseSd",
+    "NoiseTrainedEvals",
+    "NoiseTrainedDf",
+    "NoiseTrainedPods",
+    "NoiseTrainedSd",
+    "NoisePooledDf",
+    "NoiseTrainedRatioFull",
+    "NoiseTrainedRatioFullLow",
+    "NoiseTrainedRatioFullHigh",
+    "NoiseTrainedRatioLora",
+    "NoiseTrainedRatioLoraLow",
+    "NoiseTrainedRatioLoraHigh",
+    "NoiseLeastPooled",
+    "NoiseLeastTrained",
     "FinAccBase",
     "FinAccFull",
     "FinAccLora",
@@ -334,6 +351,28 @@ def versions(root: Path) -> dict[str, str]:
     return made
 
 
+def noise_sources(analysis: Path) -> dict[str, str]:
+    """Where the measured evaluation noise comes from, and the RQ2 ratio without the base model."""
+    made = {}
+    for r in tex._optional(analysis / "noise_models.csv"):
+        title = "Base" if r["model_id"].startswith("base") else "Trained"
+        made[f"Noise{title}Evals"] = str(int(r["evaluations"]))
+        made[f"Noise{title}Df"] = str(int(r["df"]))
+        made[f"Noise{title}Pods"] = str(int(r["pods"]))
+        made[f"Noise{title}Sd"] = tex.points(r["measured_sd"])
+    for r in tex._optional(analysis / "noise_sensitivity.csv"):
+        title = r["method"].title()
+        if r["source"] == "pooled" and title == "Full":
+            made["NoisePooledDf"] = str(int(r["noise_df"]))
+            made["NoiseLeastPooled"] = f"{float(r['least_detectable_ratio']):.1f}"
+        if r["source"] == "trained":
+            made[f"NoiseTrainedRatio{title}"] = f"{float(r['ratio']):.2f}"
+            made[f"NoiseTrainedRatio{title}Low"] = f"{float(r['ratio_low']):.2f}"
+            made[f"NoiseTrainedRatio{title}High"] = f"{float(r['ratio_high']):.2f}"
+            made["NoiseLeastTrained"] = f"{float(r['least_detectable_ratio']):.1f}"
+    return made
+
+
 def finished_accuracy(analysis: Path) -> dict[str, str]:
     """Accuracy among finished responses (post-hoc): `finished.csv` of `scripts.report.extra`."""
     made = {}
@@ -393,6 +432,7 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         run_spread(analysis),
         repeats(analysis),
         finished_accuracy(analysis),
+        noise_sources(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),

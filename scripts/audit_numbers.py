@@ -860,6 +860,59 @@ def audit_extra(study: Study, models: dict[str, Evaluation], repo: Path, values:
         check(f"FinDiff{title} is below zero (interval)", 1, float(high < 0), 0)
 
 
+def audit_noise_sources(study: Study, models: dict[str, Evaluation], values: dict) -> None:
+    """Provenance of the measured noise, and the RQ2 ratio with the trained model's noise."""
+    analytic, _ = noise(study, models)
+    for title, model in (("Base", "base-0.5b"), ("Trained", "full-d1-t1")):
+        seeds = [s for s in range(4) if (model, s, "math500") in study.paths]
+        accuracies = np.array([study.get(model, s).accuracy for s in seeds])
+        pods = set()
+        for seed in seeds:
+            meta = study.paths[(model, seed, "math500")].parent / "meta.json"
+            pods.add(json.loads(meta.read_text(encoding="utf-8"))["hardware"]["pod_id"])
+        check(f"Noise{title}Evals", number(values[f"Noise{title}Evals"]), len(seeds), 0)
+        check(f"Noise{title}Df", number(values[f"Noise{title}Df"]), len(seeds) - 1, 0)
+        check(f"Noise{title}Pods", number(values[f"Noise{title}Pods"]), len(pods), 0)
+        check(f"Noise{title}Sd", number(values[f"Noise{title}Sd"]), 100 * accuracies.std(ddof=1))
+        # Every evaluation of a model used another sampling seed.
+        check(f"{title} evaluations use distinct seeds", len(seeds), len(set(seeds)), 0)
+    check("NoisePooledDf", number(values["NoisePooledDf"]), 6, 0)
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        accuracies = [e.accuracy for e in runs_of(models, method).values()]
+        # The trained model's own noise (0.3 points) is below the analytic one, which is then used.
+        ratio = np.std(accuracies, ddof=1) / analytic[method]
+        check(
+            f"NoiseTrainedRatio{title}", number(values[f"NoiseTrainedRatio{title}"]), ratio, 0.006
+        )
+        df = len(accuracies) - 1
+        low = ratio / np.sqrt(sps.chi2.ppf(0.975, df) / df)
+        high = ratio / np.sqrt(sps.chi2.ppf(0.025, df) / df)
+        check(
+            f"NoiseTrainedRatio{title}Low",
+            number(values[f"NoiseTrainedRatio{title}Low"]),
+            low,
+            0.006,
+        )
+        check(
+            f"NoiseTrainedRatio{title}High",
+            number(values[f"NoiseTrainedRatio{title}High"]),
+            high,
+            0.006,
+        )
+    check(
+        "NoiseLeastPooled",
+        number(values["NoiseLeastPooled"]),
+        np.sqrt(sps.f.ppf(0.975, 5, 6)),
+        0.051,
+    )
+    check(
+        "NoiseLeastTrained",
+        number(values["NoiseLeastTrained"]),
+        np.sqrt(sps.chi2.ppf(0.975, 5) / 5),
+        0.051,
+    )
+
+
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
     """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
     kernel = csv_rows(repo / "results/system/kernel.csv")
@@ -1089,6 +1142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_quantization(study, paper, values)
     audit_detail(study, models, repo, values)
     audit_extra(study, models, repo, values)
+    audit_noise_sources(study, models, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]

@@ -139,11 +139,17 @@ Math-Verify~\cite{mathverify}. Differences from base use a paired bootstrap~\cit
 over questions with \Resamples{} resamples.
 The smallest effect of interest is \SmallestEffect{} points.
 
-\paragraph{Evaluation noise.} Repeated evaluations of the same model differed more than
-independent sampling of answers would predict; the cause is not known. Following an
-amendment made before any trained model was evaluated, the noise used for RQ2 and the
-variance components is the larger of the analytic value and the value measured from
-repeated evaluations.
+\paragraph{Evaluation noise.} Repeated evaluations of the base model differed more than
+independent sampling of answers would predict, those of the trained model did not; the cause
+is not known. Following an amendment made before any trained model was evaluated, the noise
+used for RQ2 and the variance components is the larger of the analytic value and the value
+measured from repeated evaluations. The measured value comes from \NoiseBaseEvals{}
+evaluations of the base model and \NoiseTrainedEvals{} of one trained model (a full
+fine-tuning run), each with its own sampling seed, made on \NoiseBasePods{} and
+\NoiseTrainedPods{} pods; the standard deviations are \NoiseBaseSd{} and \NoiseTrainedSd{}
+points. All evaluations of the trained model enter, including the one made on the second pod.
+Pooled, the estimate has \NoisePooledDf{} degrees of freedom, and most of it comes from the
+base model. No LoRA run was evaluated more than once.
 
 \paragraph{Decision rules.} Table~\ref{tab:table_rules} lists, for each question, the
 statistic, the decision rule and the verdict. The rules are quoted from the preregistration
@@ -198,8 +204,18 @@ full fine-tuning and \SigmaRatioLora{} [\SigmaRatioLoraLow{}, \SigmaRatioLoraHig
 LoRA. Analytic and measured noise (points) are \AnalyticNoiseFull{} and
 \MeasuredNoiseFull{}. The standard deviation between the six runs is \SigmaRunFull{} points
 for full fine-tuning and \SigmaRunLora{} for LoRA, below the measured noise and above the
-analytic noise. The intervals of the ratio include one, so run-to-run variation could not be
-distinguished from evaluation noise. The RQ2 verdict ``\VerdictTwo{}'' rests only on the
+analytic noise. The intervals of the ratio include one. The measured noise is mostly that of the
+base model, so the statement that the runs vary less than the measured noise says little
+about trained models. Taking the noise of the trained model alone, its measured value
+(\NoiseTrainedSd{} points) is below the analytic one, which then applies, and the ratio is
+\NoiseTrainedRatioFull{} [\NoiseTrainedRatioFullLow{}, \NoiseTrainedRatioFullHigh{}] for full
+fine-tuning and \NoiseTrainedRatioLora{} [\NoiseTrainedRatioLoraLow{},
+\NoiseTrainedRatioLoraHigh{}] for LoRA, again with intervals that include one and the same
+verdict (post-hoc). With six runs per type, an interval excludes one only if the observed
+ratio is at least \NoiseLeastPooled{} (pooled noise) or \NoiseLeastTrained{} (analytic noise),
+so run-to-run variation could not have been distinguished from evaluation noise with this
+many runs unless it was much larger than the noise: the test was too weak to settle the
+question, and this is not evidence that the runs vary as little as the noise. The RQ2 verdict ``\VerdictTwo{}'' rests only on the
 reversal condition: the rule is supported if the interval of the ratio lies above one for
 some type and some comparison has a reversal rate above zero, and it is ``\VerdictTwo{}'' if
 only one of the two holds, which here is the reversal condition. Table~\ref{tab:table_variance} gives the variance
