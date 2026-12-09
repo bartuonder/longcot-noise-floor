@@ -11,7 +11,7 @@ from pathlib import Path
 from eval.benchmarks import BENCHMARKS
 from eval.decisions import SMALLEST_EFFECT
 from eval.generate import Sampling
-from eval.stats import RESAMPLES
+from eval.stats import LEVEL, RESAMPLES
 from scripts.report.runs import is_variant
 from scripts.tables import read_csv
 from src.common.config import load_config
@@ -129,6 +129,7 @@ def settings(configs: Path) -> dict[str, str]:
         "SamplesMath": str(BENCHMARKS["math500"].samples),
         "SamplesOther": str(BENCHMARKS["amc23"].samples),
         "Resamples": f"{RESAMPLES:,}",
+        "IntervalLevel": f"{100 * LEVEL:.0f}",
         "SmallestEffect": f"{100 * SMALLEST_EFFECT:.0f}",
     }
 
@@ -147,6 +148,7 @@ SETTING_MACROS = (
     "SamplesMath",
     "SamplesOther",
     "Resamples",
+    "IntervalLevel",
     "SmallestEffect",
     "GpuName",
 )
@@ -222,7 +224,14 @@ def runs_table(analysis: Path) -> str:
                 points(r["loop_rate"]),
             ]
         )
-    header = ["Model", r"Acc.\,(\%)", r"$\Delta$ [95\%]", "Tokens", r"Unfin.\,(\%)", r"Loop\,(\%)"]
+    header = [
+        "Model",
+        r"Accuracy (\%)",
+        r"Change from base (points) [95\% interval]",
+        "Mean tokens",
+        r"Unfinished (\%)",
+        r"Looping (\%)",
+    ]
     return table(header, body, "lrrrrr")
 
 
@@ -241,7 +250,8 @@ def benchmarks_table(analysis: Path) -> str:
         cells = [points(scores[n]) if n in scores else "--" for n in names]
         mean = f"{100 * sum(float(scores[n]) for n in names) / 3:.1f}" if len(scores) == 3 else "--"
         body.append([escape(model), *cells, mean])
-    return table(["Model", "MATH-500", "AMC23", "AIME24", "Mean"], body, "lrrrr")
+    header = ["Model", r"MATH-500 (\%)", r"AMC23 (\%)", r"AIME24 (\%)", r"Mean (\%)"]
+    return table(header, body, "lrrrr")
 
 
 def learning_table(analysis: Path) -> str:
@@ -257,7 +267,13 @@ def learning_table(analysis: Path) -> str:
                 f"{float(r['length_shift']):+,.0f} [{low:+,.0f}, {high:+,.0f}]",
             ]
         )
-    header = ["Run", "Train loss", "Val. loss", "Tokens", r"Length shift [95\%]"]
+    header = [
+        "Run",
+        "Final training loss",
+        "Final validation loss",
+        "Mean tokens",
+        r"Change in mean tokens [95\% interval]",
+    ]
     return table(header, body, "lrrrr")
 
 
@@ -273,10 +289,10 @@ def quantization_table(analysis: Path) -> str:
     header = [
         "Model",
         "Scheme",
-        r"$\Delta$ [95\%]",
-        r"Long $-$ short [95\%]",
-        "bf16 short",
-        "bf16 long",
+        r"Change from bf16 (points) [95\% interval]",
+        r"Long minus short tercile (points) [95\% interval]",
+        r"bf16 accuracy, shortest tercile (\%)",
+        r"bf16 accuracy, longest tercile (\%)",
         "Verdict",
     ]
     return table(header, body, "llrrrrl")
@@ -293,7 +309,8 @@ def nll_table(analysis: Path) -> str:
         + [f"{float(bins[p]):.3f}" if p in bins else "--" for p in positions]
         for name, bins in variants.items()
     ]
-    return table(["Variant", *map(str, positions)], body, "l" + "r" * len(positions))
+    header = ["Variant", *(f"From token {p:,}" for p in positions)]
+    return table(header, body, "l" + "r" * len(positions))
 
 
 def variance_table(analysis: Path) -> str:
@@ -314,7 +331,7 @@ def reversal_table(analysis: Path) -> str:
         [escape(r["comparison"]), f"{float(r['rate']):.2f}"]
         for r in _optional(analysis / "reversal.csv")
     ]
-    return table(["Comparison", "Reversal rate"], body, "lr")
+    return table(["Comparison", "Share of pairs that reverse"], body, "lr")
 
 
 def marked(row: dict[str, str]) -> dict[str, str]:
@@ -327,12 +344,22 @@ def marked(row: dict[str, str]) -> dict[str, str]:
     return {**row, "model_id": f"{row['model_id']} (post-hoc)"}
 
 
-def csv_table(path: Path) -> str:
-    """Any results CSV as a table; used for the system measurements."""
-    rows = read_csv(path)
-    header = [escape(name.replace("_", " ")) for name in rows[0]]
-    body = [[escape(value) for value in marked(row).values()] for row in rows]
-    return table(header, body, "l" * len(header))
+SHORT_CELL = 12
+
+
+def wrapped_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    """A table as wide as the text: short columns keep their width, the others wrap."""
+    raw = [header, *rows]
+    narrow = [max(len(r[i]) for r in raw) <= SHORT_CELL for i in range(len(header))]
+    if all(narrow):
+        narrow[-1] = False
+    wrap = r">{\raggedright\arraybackslash}X"
+    align = "".join("l" if short else wrap for short in narrow)
+    lines = [rf"\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    lines += [" & ".join(header) + r" \\", r"\midrule"]
+    lines += [" & ".join(row) + r" \\" for row in rows]
+    lines += [r"\bottomrule", r"\end{tabularx}", ""]
+    return "\n".join(lines)
 
 
 def markdown_tables(path: Path) -> str:
@@ -343,13 +370,11 @@ def markdown_tables(path: Path) -> str:
     def flush() -> None:
         if len(rows) > 2:
             header, body = rows[0], rows[2:]
-            width = f"p{{{0.92 / len(header):.2f}\\linewidth}}"
             blocks.append(
-                table(
-                    [inline(c) for c in header],
-                    [[inline(c) for c in r] for r in body],
-                    width * len(header),
-                )
+                r"{\small"
+                + "\n"
+                + wrapped_table([inline(c) for c in header], [[inline(c) for c in r] for r in body])
+                + "}\n"
             )
         rows.clear()
 
@@ -364,11 +389,70 @@ def markdown_tables(path: Path) -> str:
     return "\n".join(blocks)
 
 
+QUANT_MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
+QUANT_SCHEMES = {"fp8": "Weights", "fp8kv": "Kv", "fp8kvcal": "KvCal", "awq": "Awq"}
+DERIVED_NAMES = (
+    "BaseTokensPerCorrect",
+    "TrainedTokensPerCorrectLow",
+    "TrainedTokensPerCorrectHigh",
+    "CostRatioLow",
+    "CostRatioHigh",
+    "QuantVariants",
+    "QuantLongWorse",
+    "QuantShortWorse",
+    "QuantUndetermined",
+    *(f"Quant{m}{s}" for m in QUANT_MODELS.values() for s in QUANT_SCHEMES.values()),
+)
+
+
+def derived(analysis: Path) -> dict[str, str]:
+    """Cost of a correct answer and the quantization effects, as the text quotes them."""
+    values = dict.fromkeys(DERIVED_NAMES, MISSING)
+    summary = [
+        r
+        for r in _optional(analysis / "summary.csv")
+        if r["benchmark"] == "math500" and r["eval_seed"] == "0"
+    ]
+    cost = {r["model_id"]: float(r["tokens_per_correct"]) for r in summary}
+    bases = {r["run_id"]: r["base"] for r in _optional(analysis / "learning.csv")}
+    if bases and all(run in cost and base in cost for run, base in bases.items()):
+        ratios = [cost[run] / cost[base] for run, base in bases.items()]
+        small = [cost[run] for run, base in bases.items() if base == "base-0.5b"]
+        values |= {
+            "BaseTokensPerCorrect": f"{cost['base-0.5b']:,.0f}",
+            "TrainedTokensPerCorrectLow": f"{min(small):,.0f}",
+            "TrainedTokensPerCorrectHigh": f"{max(small):,.0f}",
+            "CostRatioLow": f"{min(ratios):.1f}",
+            "CostRatioHigh": f"{max(ratios):.1f}",
+        }
+    quant = _optional(analysis / "quantization_accuracy.csv")
+    for r in quant:
+        model, scheme = QUANT_MODELS.get(r["model_id"]), QUANT_SCHEMES.get(r["scheme"])
+        if model and scheme:
+            low, high = signed(r["delta_low"]), signed(r["delta_high"])
+            values[f"Quant{model}{scheme}"] = f"{signed(r['delta'])} [{low}, {high}]"
+    if quant:
+        values["QuantVariants"] = str(len(quant))
+        values["QuantLongWorse"] = str(sum(float(r["long_minus_short_high"]) < 0 for r in quant))
+        values["QuantShortWorse"] = str(sum(float(r["long_minus_short_low"]) > 0 for r in quant))
+        values["QuantUndetermined"] = str(
+            sum(
+                float(r["long_minus_short_low"]) <= 0 <= float(r["long_minus_short_high"])
+                for r in quant
+            )
+        )
+    return values
+
+
 def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str]:
     """Write numbers.tex, the tables and the deviations appendix into `out`."""
+    from scripts.report import system
+
     analysis, out = Path(analysis), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     values = macros(analysis, Path(results) / "data/summary.json")
+    values |= derived(analysis)
+    values |= system.macros(Path(results))
     values |= settings(Path(docs).parent / "configs/train")
     lines = [rf"\newcommand{{\{name}}}{{{value}}}" for name, value in sorted(values.items())]
     atomic_write_text(out / "numbers.tex", "\n".join(lines) + "\n")
@@ -386,14 +470,21 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     for stale in out.glob("system_*.tex"):
         stale.unlink()
     for path in sorted((Path(results) / "system").glob("*.csv")):
-        atomic_write_text(out / f"system_{path.stem}.tex", csv_table(path))
+        body, note = system.system_table(path)
+        atomic_write_text(out / f"system_{path.stem}.tex", body)
+        atomic_write_text(out / f"system_{path.stem}-note.tex", note + "\n")
+    if (Path(results) / "system" / "distributed.csv").exists():
+        atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
     atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
     return values
 
 
 def used_macros(source: str) -> set[str]:
     """Names of generated macros a LaTeX source refers to."""
+    from scripts.report import system
+
     names = set(VALUE_MACROS) | set(VERDICT_MACROS) | set(DATA_MACROS) | set(SETTING_MACROS)
+    names |= set(DERIVED_NAMES) | set(system.NAMES)
     names |= {f"{m}Noise{t}" for m in ("Analytic", "Measured") for t in ("Full", "Lora")}
     names |= {f"SigmaRatio{t}{m}" for t in ("Full", "Lora") for m in ("", "Low", "High")}
     return {m for m in re.findall(r"\\([A-Za-z]+)", source) if m in names}

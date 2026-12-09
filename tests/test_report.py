@@ -110,7 +110,9 @@ def test_figures_tables_and_every_macro_are_produced(report):
     made = {p.name for p in (out / "generated").iterdir()}
     assert {"delta.pdf", "budget.pdf", "outcomes.pdf", "training.pdf"} <= made
     assert {"numbers.tex", "table_runs.tex", "deviations.tex", "system_throughput.tex"} <= made
-    assert not [name for name, value in values.items() if value == tex.MISSING]
+    # The synthetic study has no quantization runs, so only their macros stay open.
+    open_names = [name for name, value in values.items() if value == tex.MISSING]
+    assert not [name for name in open_names if not name.startswith("Quant")]
     assert all(re.fullmatch(r"[A-Za-z]+", name) for name in values)
 
 
@@ -186,7 +188,7 @@ def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
     assert 0 <= float(row["bf16_long"]) <= 1 and 0 <= float(row["bf16_short"]) <= 1
     tex.build(tmp_path / "analysis", REPO / "results", REPO / "docs", tmp_path / "generated")
     nll = (tmp_path / "generated" / "table_nll.tex").read_text(encoding="utf-8")
-    assert r"Variant & 0 & 1024 \\" in nll
+    assert r"Variant & From token 0 & From token 1,024 \\" in nll
     assert nll.count("0.500 & 0.400") == 2
     table = tmp_path / "generated" / "table_quantization_accuracy.tex"
     assert "fp8" in table.read_text(encoding="utf-8")
