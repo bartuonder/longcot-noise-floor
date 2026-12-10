@@ -552,8 +552,8 @@ commits to equals the gold answer in \AuditCorrectMatch{} of \AuditCorrectN{}; i
 \AuditCorrectFalsePositive{} the response concludes that three values are solutions and only the
 last boxed one equals the gold answer, so the grader marked a response correct whose conclusion is
 wrong. The main evaluation grades with the same rule (both call \texttt{grade\_rows}, which extracts the last
-boxed answer after the closing think tag), so this kind of error is possible there too; we did not
-measure it in the main runs. It also means that the \ExtAllCorrect{} correct continued responses may be a
+boxed answer after the closing think tag), so this kind of error is possible there too; the
+Limitations give an upper bound for the main runs. It also means that the \ExtAllCorrect{} correct continued responses may be a
 slight overcount. A smaller true gain would strengthen the result that a longer budget does not
 restore the accuracy, not weaken it. In only \AuditCorrectConsistent{} of the ten could we follow a derivation that leads to the
 answer; in the others the response contradicts itself or says that the problem is flawed and then
@@ -753,8 +753,13 @@ overlap in the solutions are not detected.
 responses that were correct after the continuation, one concluded that three values are solutions
 and was graded correct because the last boxed one equals the gold answer, so the count of correct
 continued responses may be slightly too high, which would make the gain from a longer budget even
-smaller. The main evaluation uses the same rule and its error rate was not measured; the hand check
-read the end of each response, not every step, and ten responses per direction give no error rate.
+smaller. The main evaluation uses the same rule. Of its \AuditBoxedCorrect{} correct responses (the base model
+and the twelve main runs of the 0.5B model, \AuditBoxedRuns{} evaluations), \AuditBoxedMulti{}
+(\AuditBoxedShare\%; \AuditBoxedMultiLow{} to \AuditBoxedMultiHigh{} per evaluation) name more than one different boxed value after
+the closing think tag. This is an upper bound on the uncertainty of the rule, not a false-positive
+rate: values are compared as text, so equivalent forms count as different, and a response with
+several values may still commit to its last one. The hand check read the end of each response,
+not every step, and ten responses per direction give no error rate.
 \item GPU computation is not deterministic and the repeat runs may land on other machines.
 \item Each data subset is trained with only one pair of seeds.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
