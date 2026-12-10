@@ -157,3 +157,9 @@ def test_the_readme_results_table_is_the_one_the_report_would_write(tmp_path):
     assert tex.update_readme(copy, values) is False
     assert copy.read_text(encoding="utf-8").startswith("before\n")
     assert copy.read_text(encoding="utf-8").endswith(f"{tex.README_END}\nafter\n")
+
+
+def test_the_total_cost_in_the_readme_is_that_of_the_ledger():
+    total = sum(float(r["cost_usd"]) for r in read_csv(REPO / "results/cost_ledger.csv"))
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    assert f"The total cost was about ${total:.0f};" in text

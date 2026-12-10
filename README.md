@@ -43,12 +43,14 @@ Requires [uv](https://docs.astral.sh/uv/) and make.
 
 ```
 make setup                 # CPU environment from requirements.lock
-make lint test             # CPU tests; tests marked gpu are skipped without CUDA
+make lint test             # lint and CPU tests; tests marked gpu are left out
 make reproduce-analysis    # released generations -> analysis, figures, tables, paper zip
-python -m scripts.audit_numbers   # recompute the paper numbers from the raw files
+.venv/bin/python -m scripts.audit_numbers   # recompute the paper numbers from the raw files
 ```
 
-On the CPU (no GPU needed): the data checks, all tests, the statistics and decision rules, the
+On Windows the interpreter is `.venv/Scripts/python`.
+
+On the CPU (no GPU needed): the data checks, the CPU tests, the statistics and decision rules, the
 figures, the LaTeX tables and macros, the Overleaf zip and the number audit.
 `make reproduce-analysis` first downloads the released generations (the dataset repository
 below), then runs `make report`. It downloads about 9 GB and takes about 20 minutes.
@@ -60,7 +62,7 @@ money. Numbers measured on a local GPU never enter a result.
 
 ## Compute
 
-All experiments ran on rented GPUs (RunPod). The total cost was about $92; the source is
+All experiments ran on rented GPUs (RunPod). The total cost was about $109; the source is
 [`results/cost_ledger.csv`](results/cost_ledger.csv).
 
 ## Layout
@@ -77,6 +79,8 @@ All experiments ran on rented GPUs (RunPod). The total cost was about $92; the s
 - `scripts/upload_extras.py`: guarded upload of the raw outputs of the post-hoc analyses (dry run by default)
 - `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
 - `configs/`, `jobs/`: run configurations and pod job files
+- `docker/`: the environment scripts of the pods
+- `scripts/check_pdf_cells.py`: checks that long table cells are not clipped in a compiled PDF
 - `results/`: id lists of the subsets, analysis tables, system measurements, cost ledger
 - `paper/`: LaTeX source (`main.tex`, `refs.bib`); `paper/generated/` is built by `make report`
 - `docs/`: preregistration, verification notes, deviations, design and system measurements
