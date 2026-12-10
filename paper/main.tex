@@ -245,12 +245,17 @@ Loop: share of responses that end in a repeated block of tokens.}
 \paragraph{Comparison with Luo et al.} Two different measures appear here and must not be
 mixed up. Our main measure is accuracy on MATH-500 alone: \BaseAccuracy\% for the base model,
 \MathMeanFull\% for full fine-tuning and \MathMeanLora\% for LoRA (means over the six runs of each
-type). Luo et al.~\cite{luo2025valley} do not give MATH-500 alone in their text; for
-Qwen2.5-0.5B-Instruct they write \LuoBaseMean\% before training and \LuoMeanAtFull\% after training on the
-whole dataset (both numbers are written in their introduction; none is read from a figure), a
-point we do not have. The text does not say which accuracy these are. We infer
-from the caption of their Figure 2, which averages AIME24, AMC23 and MATH-500, that it is the
-unweighted mean of these three benchmarks. On the same mean our base model reaches
+type). Luo et al.~\cite{luo2025valley} do not give MATH-500 alone in their text. What they write is
+one sentence of their results on training-set size, \LuoNumbersAt{}, about Qwen2.5-0.5B (an
+instruction-tuned model, as their model section states): despite full exposure to the whole
+dataset the final accuracy drops from \LuoBaseMean\% to \LuoMeanAtFull\%. We take these two
+numbers from that sentence; it is a point on the whole dataset, which we do not have. The
+sentence does not say which accuracy it means. The caption of their Figure 2, which sits in
+their introduction, says that the accuracy plotted there is averaged across AIME24, AMC23 and
+MATH-500; their setup reports the average over the sampled responses of each benchmark and does
+not say how the three benchmarks are combined. We infer, and they do not state, that the two
+numbers are the unweighted mean of the three benchmarks. On that mean, which we compute, our
+base model reaches
 \ThreeBase\%, full fine-tuning \ThreeFull\% and LoRA \ThreeLora\% (means over the six runs of
 each type). Only the first pair, \LuoBaseMean\% against \ThreeBase\%, is comparable: it shows
 that our base model is consistent with what they report, and it is context, not a

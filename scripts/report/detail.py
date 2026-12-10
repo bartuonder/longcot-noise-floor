@@ -97,6 +97,7 @@ NAMES = (
     "RelLossGapHigh",
     "LuoBaseMean",
     "LuoMeanAtFull",
+    "LuoNumbersAt",
     "LuoEpochs",
     "LuoBatchSize",
     "LuoRate",
@@ -418,6 +419,7 @@ def luo_comparison(analysis: Path) -> dict[str, str]:
     rate = f"{LUO_REPORTED['learning_rate']:.0e}".split("e")
     made = {
         "LuoBaseMean": one_decimal(LUO_REPORTED["base_mean"]).removesuffix(".0"),
+        "LuoNumbersAt": "Section 2.3",
         "LuoMeanAtFull": one_decimal(LUO_REPORTED["mean_at_220k"]).removesuffix(".0"),
         "LuoEpochs": str(LUO_REPORTED["epochs_8k"]),
         "LuoBatchSize": str(LUO_REPORTED["batch_size_8k"]),
