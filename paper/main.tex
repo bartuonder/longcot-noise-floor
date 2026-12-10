@@ -174,9 +174,12 @@ reached GitHub (Appendix~\ref{app:dev} and the limitations).
 % here (no GitHub CLI or API token), see the verification log.
 
 \section{Experimental setup}
-All training runs and their evaluations use one GPU type (\GpuName{}), one GPU each, so the
-comparison of LoRA with full fine-tuning is not confounded by different hardware.
-Differences between physical machines and drivers remain.
+All training runs and the evaluations of the main runs use one GPU type (\GpuName{}), one GPU
+each, so the comparison of LoRA with full fine-tuning is not confounded by different hardware.
+Differences between physical machines and drivers remain. The quantization measurements were
+made on another GPU type (\GpuQuantName{}); each compares quantized variants with bf16 on that
+same type, but their accuracies come from different hardware than those of the main runs and
+are not compared with them.
 
 \paragraph{Base model check.} The Qwen2.5 report~\cite{qwen2025report} lists MATH scores
 of \ReportedMathSmall{} for Qwen2.5-0.5B-Instruct and \ReportedMathLarge{} for
