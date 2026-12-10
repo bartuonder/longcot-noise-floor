@@ -24,3 +24,6 @@ mlruns/
 paper/generated/
 paper-overleaf.zip
 results/publish/
+results/extra/short/
+results/extra/longmatch/
+results/extra/extend/
