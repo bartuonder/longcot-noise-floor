@@ -516,6 +516,12 @@ def _kv(rows: list[dict[str, str]]) -> dict[str, str]:
     }
 
 
+def _quantization(rows: Sequence[Mapping[str, str]]) -> dict[str, str]:
+    """The GPU type of the quantization measurements, which differs from that of training."""
+    gpus = sorted({r["gpu"] for r in rows if r.get("gpu")})
+    return {"GpuQuantName": tex.escape(", ".join(gpus)) if gpus else tex.MISSING}
+
+
 GROUPS: dict[str, tuple[Callable[..., dict[str, str]], tuple[str, ...]]] = {
     "attention": (_attention, ()),
     "compile": (_compile, ()),
@@ -526,6 +532,7 @@ GROUPS: dict[str, tuple[Callable[..., dict[str, str]], tuple[str, ...]]] = {
     "profile_ops": (_profile, ()),
     "throughput": (_throughput, ()),
     "kv_cache": (_kv, ()),
+    "quantization": (_quantization, ()),
 }
 
 
@@ -598,6 +605,7 @@ def _names() -> tuple[str, ...]:
                 ("lora-1.5b", "True"),
             )
         ],
+        "quantization": [{"gpu": "x"}],
         "kv_cache": [
             {
                 "computed_bytes_per_token": "1",

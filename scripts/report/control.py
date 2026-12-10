@@ -205,6 +205,7 @@ CONTROL_MACROS |= {
 
 # Per method: runs counted, change in accuracy (mean and range over runs, in points) and the
 # continued responses by outcome (summed over runs).
+MAIN_SOURCE = "cn_k12"  # the source that makes up most of the short set
 EXTENSION_METHODS = {"Base": "base-0.5b", "Full": "full-", "Lora": "lora-"}
 EXTENSION_NAMES = tuple(
     f"Ext{method}{name}"
@@ -251,6 +252,7 @@ NAMES = (
     "CtlDecision",
     "CtlDecisionText",
     "CtlMixVerdict",
+    "CtlSourceName",
     *EXTENSION_NAMES,
     *EXTENSION_TOTAL_NAMES,
     *AUDIT_NAMES,
@@ -270,6 +272,9 @@ def control_macros(analysis: Path) -> dict[str, str]:
         macro: form(values[name]) if name in values else MISSING
         for macro, (name, form) in CONTROL_MACROS.items()
     }
+    result["CtlSourceName"] = MAIN_SOURCE.replace(
+        "_", r"\_"
+    )  # a name with digits cannot stay in the text
     decision = values.get("decision")
     result["CtlDecision"] = decision.replace("_", r"\_") if decision else MISSING
     result["CtlDecisionText"] = DECISIONS.get(decision, MISSING) if decision else MISSING
