@@ -8,6 +8,7 @@ authors:
   - given-names: Bartu
     family-names: Önder
 license: MIT
+doi: 10.5281/zenodo.25068432
 repository-code: "https://github.com/bartuonder/longcot-noise-floor"
 abstract: >-
   A preregistered, multi-seed replication of long chain-of-thought degradation in small

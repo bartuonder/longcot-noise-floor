@@ -1,5 +1,7 @@
 # Long-CoT Degradation in Small Models
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25068432.svg)](https://doi.org/10.5281/zenodo.25068432)
+
 How much is seed noise, truncation, and adapter choice?
 
 Bartu Önder, independent researcher
@@ -180,7 +182,21 @@ All repositories are under [huggingface.co/Bartu0nder](https://huggingface.co/Ba
 
 ## Citation
 
-See [CITATION.cff](CITATION.cff).
+```bibtex
+@software{onder_longcot_2026,
+  author    = {{\"O}nder, Bartu},
+  title     = {Long-{CoT} Degradation in Small Models},
+  year      = {2026},
+  version   = {1.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25068432},
+  url       = {https://github.com/bartuonder/longcot-noise-floor}
+}
+```
+
+This DOI covers all versions; the one of v1.0 alone is
+[10.5281/zenodo.25068433](https://doi.org/10.5281/zenodo.25068433). The same metadata is in
+[CITATION.cff](CITATION.cff).
 
 ## License
 
