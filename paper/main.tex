@@ -563,7 +563,7 @@ reading, so we found no false negative. Replacing the extracted answer by a wron
 the grade of the correct responses to wrong, and giving the gold answer to the others turned
 their grade to correct (\AuditSwapFlipped{} of \AuditSwapN{}). Ten responses per direction do not
 give an error rate. The readings are in \texttt{results/analysis/audit\_continuation.csv}; the full texts
-are kept with the raw outputs, which are not released.
+of the responses read are in the dataset repository under \texttt{extra/} (Section~\ref{sec:repro}).
 \tableif{table_extension}{Continuation to \ExtLimit{} tokens (post-hoc), by run: the continued
 responses by outcome (finished, began to loop, still unfinished at the new limit) and accuracy on
 MATH-500 before and after, with the change in points computed from the unrounded accuracies.}
@@ -775,16 +775,26 @@ library, and the query stays quantized without a scale.
 two tables are not comparable row by row.
 \end{itemize}
 
-\section{Reproducibility}
+\section{Reproducibility}\label{sec:repro}
 Code, preregistration, data subset identifiers and analysis are at
 \url{https://github.com/bartuonder/longcot-noise-floor}; models and generations are at
-\url{https://huggingface.co/Bartu0nder}. The tables and figures are rebuilt from the
-released generations on a CPU with \texttt{make reproduce-analysis}. The script
+\url{https://huggingface.co/Bartu0nder}. The dataset repository has the layout of the
+\texttt{results} folder of the code repository: the graded generations and training logs of all
+runs under \texttt{runs/}, the system measurements under \texttt{system/}, and the raw outputs of
+the post-hoc analyses under \texttt{extra/}; the checksums of the last two are in
+\texttt{results/extras-manifest.csv} of the code repository. The tables and figures are rebuilt
+from it on a CPU with \texttt{make reproduce-analysis}, which downloads the dataset into
+\texttt{results}. The short-solution control and its table come from the two short-solution arms
+and the matched long arm under \texttt{extra/}, the continuation to \ExtLimit{} tokens from its
+files under \texttt{extra/} together with the stored token ids of the continued runs under
+\texttt{runs/}, and the system tables from \texttt{system/}. The script
 \texttt{scripts/audit\_numbers.py} recomputes the numbers of the paper independently of
 the analysis code, from the raw generations, the training logs and the system
 measurements, and compares them with the generated macros and tables. It does not repeat
-the grading with Math-Verify, the REML variance components or the teacher-forced
-negative log-likelihood; these are taken from the stored results.
+the grading of the main runs with Math-Verify, the REML variance components or the teacher-forced
+negative log-likelihood; these are taken from the stored results. It does grade the continued
+responses again, with the grader of the study. Without the files under \texttt{extra/} the
+audit skips the steps that need them, counts them and prints ``raw data not in repo''.
 
 \bibliographystyle{plain}
 \bibliography{refs}
