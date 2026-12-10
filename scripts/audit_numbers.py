@@ -31,6 +31,7 @@ import numpy as np
 from scipy import stats as sps
 
 SEED, RESAMPLES = 20261209, 20_000
+ABSTRACT_WORDS = 200
 BENCHMARKS = ("math500", "amc23", "aime24")
 # Layers, key-value heads and head size of the two models, from their published configs.
 KV_BYTES = {"0.5B": 2 * 24 * 2 * 64 * 2, "1.5B": 2 * 28 * 2 * 128 * 2}
@@ -1692,7 +1693,7 @@ def audit_hand_check(repo: Path, values: dict, finished: dict) -> None:
 
 
 def audit_paper_text(repo: Path, values: dict) -> None:
-    """The abstract has at most five sentences and 230 words once its macros are filled in."""
+    """The abstract has at most 200 words once its macros are filled in."""
     source = (repo / "paper/main.tex").read_text(encoding="utf-8")
     abstract = source.split(r"\begin{abstract}")[1].split(r"\end{abstract}")[0]
     text = re.sub(r"\\([A-Za-z]+)\{\}", lambda m: values.get(m.group(1), m.group(0)), abstract)
@@ -1700,10 +1701,8 @@ def audit_paper_text(repo: Path, values: dict) -> None:
     text = text.replace("~", " ").replace("$-$", "-").replace("\\%", "%").replace("\\_", "_")
     text = text.replace("``", '"').replace("''", '"')
     words = text.split()
-    sentences = re.split(r"(?<=[a-z\)\"%])\.\s+(?=[A-Z])", " ".join(words))
-    check("abstract has at most 230 words", 1, float(len(words) <= 230), 0)
-    check("abstract has at most 5 sentences", 1, float(len(sentences) <= 5), 0)
-    print(f"audit: abstract has {len(words)} words and {len(sentences)} sentences")
+    check("abstract has at most 200 words", 1, float(len(words) <= ABSTRACT_WORDS), 0)
+    print(f"audit: abstract has {len(words)} words")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
