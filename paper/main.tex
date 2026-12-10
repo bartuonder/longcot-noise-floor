@@ -550,7 +550,11 @@ the answer lies in the continuation in \AuditCorrectInContinuation{} and the ans
 commits to equals the gold answer in \AuditCorrectMatch{} of \AuditCorrectN{}; in
 \AuditCorrectFalsePositive{} the response concludes that three values are solutions and only the
 last boxed one equals the gold answer, so the grader marked a response correct whose conclusion is
-wrong. In only \AuditCorrectConsistent{} of the ten could we follow a derivation that leads to the
+wrong. The main evaluation grades with the same rule (both call \texttt{grade\_rows}, which extracts the last
+boxed answer after the closing think tag), so this kind of error is possible there too; we did not
+measure it in the main runs. It also means that the \ExtAllCorrect{} correct continued responses may be a
+slight overcount. A smaller true gain would strengthen the result that a longer budget does not
+restore the accuracy, not weaken it. In only \AuditCorrectConsistent{} of the ten could we follow a derivation that leads to the
 answer; in the others the response contradicts itself or says that the problem is flawed and then
 gives an answer, often the one it names as expected. In this sample, then, part of the gain from
 the longer budget is answers that were not derived. In the other direction, of ten random finished
@@ -744,6 +748,12 @@ rules were amended three times before any trained model was evaluated
 \item The contamination filter compares problem texts only; paraphrases, translations and
 overlap in the solutions are not detected.
 \item The benchmarks are small, AMC23 and AIME24 especially.
+\item The grader takes the last boxed answer after the closing think tag. In the hand check of ten
+responses that were correct after the continuation, one concluded that three values are solutions
+and was graded correct because the last boxed one equals the gold answer, so the count of correct
+continued responses may be slightly too high, which would make the gain from a longer budget even
+smaller. The main evaluation uses the same rule and its error rate was not measured; the hand check
+read the end of each response, not every step, and ten responses per direction give no error rate.
 \item GPU computation is not deterministic and the repeat runs may land on other machines.
 \item Each data subset is trained with only one pair of seeds.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
