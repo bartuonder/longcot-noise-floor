@@ -40,3 +40,6 @@ vsva33hiokeiev,"extend-32k-lora: 32,768-token continuation of unfinished MATH-50
 uey783xng6vyrk,"short-full-d1: short chain-of-thought control, full fine-tuning (post-hoc)",NVIDIA A40,0.59,2.75,2026-12-09T22:53:25+00:00,2026-12-10T00:30:19+00:00,0.0,1.615,0.9528,99.9922
 e7nqzpd4ohjg7e,full-longmatch-d1-t1: matched long-trace control (post-hoc),NVIDIA A40,0.59,6.875,2026-12-09T23:07:47+00:00,2026-12-10T06:01:27+00:00,0.0,6.8944,4.0677,104.0599
 jbza1l87nh5ppi,"short-lora-d1: short chain-of-thought control, lora fine-tuning (post-hoc)",NVIDIA A40,0.59,3.0,2026-12-10T00:31:09+00:00,2026-12-10T02:06:46+00:00,0.0,1.5936,0.9402,105.0001
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:37:29+00:00,2026-12-10T08:44:16+00:00,0.0,0.1131,0.0334,105.0335
+1bfkk1ackn1ydg,extend-32k-full: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:44:26+00:00,2026-12-10T08:46:25+00:00,0.0,0.0331,0.0098,105.0433
+vsva33hiokeiev,extend-32k-lora: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:46:25+00:00,2026-12-10T08:47:54+00:00,0.0,0.0247,0.0073,105.0505
