@@ -1,7 +1,8 @@
 # System measurements
 
-These measurements are separate from the study: no study run uses code from `bench/`,
-`serve/` or `src/kernels/`. Every result row names its GPU type and pod. Tables go to
+No training run and no bf16 evaluation of the main runs uses code from `bench/`, `serve/` or
+`src/kernels/`; the quantization measurements, which RQ5 of the study uses, run through
+`serve/`. Every result row names its GPU type and pod. Tables go to
 `results/system/`; the report includes the ones that exist.
 
 | Table | Code | Job file |
@@ -12,7 +13,8 @@ These measurements are separate from the study: no study run uses code from `ben
 | `kernel.csv` | `bench/kernel.py` | `jobs/measure-single.yaml` |
 | `inference.csv` | `serve/throughput.py` | `jobs/measure-single.yaml` |
 | `distributed.csv` | `bench/distributed.py` | `jobs/measure-distributed.yaml` |
-| `quantization.csv` | `serve/quant_report.py` | `jobs/quant-{base,lora,full}.yaml` |
+| `distributed_p2p.csv` (post-hoc) | `bench/distributed.py` | `jobs/measure-distributed-p2p.yaml` |
+| `quantization.csv` | `serve/quant_report.py` | `jobs/quant-{base,lora,full}.yaml`, `jobs/quant-kvcal.yaml` (post-hoc) |
 | `kv_cache.csv` | `serve/kv_cache.py` | from the engine logs of any evaluation |
 
 ## Attention backends
