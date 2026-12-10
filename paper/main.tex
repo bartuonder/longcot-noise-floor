@@ -246,25 +246,40 @@ Loop: share of responses that end in a repeated block of tokens.}
 mixed up. Our main measure is accuracy on MATH-500 alone: \BaseAccuracy\% for the base model,
 \MathMeanFull\% for full fine-tuning and \MathMeanLora\% for LoRA (means over the six runs of each
 type). Luo et al.~\cite{luo2025valley} do not give MATH-500 alone in their text. What they write is
-one sentence of their results on training-set size, \LuoNumbersAt{}, about Qwen2.5-0.5B (an
-instruction-tuned model, as their model section states): despite full exposure to the whole
-dataset the final accuracy drops from \LuoBaseMean\% to \LuoMeanAtFull\%. We take these two
-numbers from that sentence; it is a point on the whole dataset, which we do not have. The
-sentence does not say which accuracy it means. The caption of their Figure 2, which sits in
-their introduction, says that the accuracy plotted there is averaged across AIME24, AMC23 and
-MATH-500; their setup reports the average over the sampled responses of each benchmark and does
-not say how the three benchmarks are combined. We infer, and they do not state, that the two
-numbers are the unweighted mean of the three benchmarks. On that mean, which we compute, our
-base model reaches
+one sentence of their results on training-set size, \LuoNumbersAt{}, about Qwen2.5-0.5B (their
+Table 1, in Appendix A.1, and the titles of their figures name it Qwen2.5-0.5B-Instruct; their
+setup section calls the models instruction-tuned, and the one place that writes a 1B Qwen model,
+the setup of their reinforcement learning, means the 1.5B model, as the titles of its Figure 7
+show): despite full exposure to the whole dataset the final accuracy drops from \LuoBaseMean\% to
+\LuoMeanAtFull\%. We take these two numbers from that sentence; it is a point on the whole
+dataset, which we do not have. The sentence does not say which accuracy it means. The caption of
+their Figure 2 says that the accuracy plotted there is averaged across AIME24, AMC23 and MATH-500;
+their setup reports the average over the sampled responses of each benchmark and does not say how
+the three benchmarks are combined. We infer, and they do not state, that the two numbers are the
+unweighted mean of the three benchmarks. On that mean, which we compute, our base model reaches
 \ThreeBase\%, full fine-tuning \ThreeFull\% and LoRA \ThreeLora\% (means over the six runs of
 each type). Only the first pair, \LuoBaseMean\% against \ThreeBase\%, is comparable: it shows
 that our base model is consistent with what they report, and it is context, not a
-reproduction of their result. They give no number for \SubsetSize{} examples in their text or
-tables, only in a figure, and we do not read values from figures, so we make no comparison at
-that size. Their full fine-tuning at that size used \LuoEpochs{} epochs, batch size
-\LuoBatchSize{} and learning rate \LuoRate{}, the same as ours, but the protocols differ: they
-trained with LLaMA-Factory and evaluated with the Qwen2.5-Math repository and UltraEval, we
-grade with Math-Verify, their prompt text is not given, and they report one run.
+reproduction of their result.
+
+For \SubsetSize{} examples their text and tables give no number for Qwen2.5-0.5B: the paper has
+no results table, its curves have axis ticks only, and we do not read values from figures. What
+they write about that size is general. Their abstract says that in some settings models trained
+on only 8k long-CoT examples lose up to \LuoUpTo\% of their original performance, without naming
+a model or a size, and their results section gives one case, Gemma3-1B-it, which falls to
+approximately \LuoGemmaLeft\% of its baseline after 8k examples, a loss of about \LuoUpTo\%; the
+abstract does not say that this is the case it means. The figure is therefore not specific to
+Qwen2.5-0.5B. For orientation only, our relative loss against the base model at that size is
+\LuoRelMathFull\% for full fine-tuning and \LuoRelMathLora\% for LoRA on MATH-500, and
+\LuoRelThreeFull\% and \LuoRelThreeLora\% on the mean of the three benchmarks (means over the six
+runs of each type, relative to the seed-0 evaluation of the base model); the drop they write at the whole
+dataset is \LuoRelAtFull\% relative, from \LuoBaseMean\% to \LuoMeanAtFull\%. These are not direct
+comparisons: the model and the size differ from their Gemma case, their abstract does not say
+which benchmark or average it refers to, and the evaluation protocols differ. Their full
+fine-tuning at that size used \LuoEpochs{} epochs, batch size \LuoBatchSize{} and learning rate
+\LuoRate{}, the same as ours, but the protocols differ: they trained with LLaMA-Factory and
+evaluated with the Qwen2.5-Math repository and UltraEval, we grade with Math-Verify, their prompt
+text is not given, and they report one run.
 % TODO: the accuracy of Luo et al. after \SubsetSize{} examples is only in a figure; add it if
 % they publish it in text or a table.
 
