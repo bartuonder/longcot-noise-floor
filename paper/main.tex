@@ -636,7 +636,11 @@ rate of full fine-tuning was not tuned; that of LoRA was chosen with a pilot.
 matched long arm is a single run, its problem set differs from subset~1, and the short arm
 overfits heavily, so it speaks only to this recipe.
 \item The last checkpoint was used, without early stopping, although the validation loss of
-full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}).
+full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}). Only the last
+checkpoint of each run was kept; a checkpoint from before the rise, at step \ValidationRiseStep{},
+was not saved, so the effect of the overfitting in the last epoch could not be separated from
+that of the fine-tuning itself, in the main runs or in the short-solution control, where the
+rise is strongest.
 \item The preregistration is in the repository, fixed by git tags, and not in an independent
 registry, so its timing cannot be checked outside the repository history. Two of the tags
 are annotated and the later ones are lightweight, so their dates are those of the commits and
