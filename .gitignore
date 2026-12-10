@@ -29,4 +29,7 @@ results/extra/longmatch/
 results/extra/extend/
 results/extra/short-control.*
 results/extra/short-partial.json
+# Full texts of the audited 32k responses: 0.6 MB and 1.2 MB, above the 200 KB limit for the repository.
+# The readings and counts are tracked in results/analysis/audit_continuation.csv.
 results/extra/audit-samples-32k.md
+results/extra/audit-samples-32k-grading.md
