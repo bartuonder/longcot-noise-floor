@@ -1476,14 +1476,25 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
     ids = csv_rows(extra / "short-data.ids.csv")
     check("CtlKept", number(values["CtlKept"]), sum(r["origin"] == "d1" for r in ids), 0)
     check("CtlAdded", number(values["CtlAdded"]), sum(r["origin"] == "added" for r in ids), 0)
+    audit_source_shares(repo, values)
+
+
+def audit_source_shares(repo: Path, values: dict) -> None:
+    """The share of one source in the training sets, which are built locally and not committed."""
+    sets = {
+        "CtlShareCnkShort": repo / "data/processed/short_subset1.parquet",
+        "CtlShareCnkOriginal": repo / "data/processed/subset1.parquet",
+    }
+    if not all(path.exists() for path in sets.values()):
+        skip("source shares of the short set", "training data not in repo (data/processed)")
+        return
     try:
         import pyarrow.parquet as pq
     except ImportError:
         skip("source shares of the short set", "pyarrow missing")
         return
-    for macro, name in (("CtlShareCnkShort", "short_subset1"), ("CtlShareCnkOriginal", "subset1")):
-        sources = pq.read_table(repo / f"data/processed/{name}.parquet", columns=["source"])
-        sources = sources.column("source").to_pylist()
+    for macro, path in sets.items():
+        sources = pq.read_table(path, columns=["source"]).column("source").to_pylist()
         check(macro, number(values[macro]), 100 * sources.count("cn_k12") / len(sources), 0.51)
 
 
@@ -1816,7 +1827,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"{len(RESULTS)} numbers recomputed, {len(bad)} differ")
     if SKIPPED:
         print(
-            f"{len(SKIPPED)} checks skipped, raw data not in repo (results/extra): "
+            f"{len(SKIPPED)} checks skipped, their inputs are not in the repo: "
             + "; ".join(SKIPPED)
         )
     for r in bad:

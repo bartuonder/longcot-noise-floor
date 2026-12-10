@@ -94,7 +94,18 @@ On Windows the interpreter is `.venv/Scripts/python`.
 On the CPU (no GPU needed): the data checks, the CPU tests, the statistics and decision rules, the
 figures, the LaTeX tables and macros, the Overleaf zip and the number audit.
 `make reproduce-analysis` first downloads the released generations (the dataset repository
-below), then runs `make report`. It downloads about 9 GB and takes about 20 minutes.
+below), then runs `make report`. The download is 8.9 GB and its time depends on the connection
+(35 minutes in our check); the analysis took 10 minutes, so about 45 minutes together. Setup, the
+tests and the audit added about 10 minutes.
+
+At least 16 GB of RAM is recommended. On the 16 GB Windows machine used for the check the
+analysis step used all of the free memory (peak 12.3 GiB resident, 25 GiB committed), so keep
+the page file or swap enabled and close other large programs.
+
+In a fresh clone the audit skips one check and says so: the source shares of the training sets
+are read from `data/processed/`, which is built locally and not committed.
+
+Optional, for the download: `uv pip install --python .venv "hf_xet<2"` after `make setup`.
 
 On rented GPUs only (RunPod; one A40 per training run and its evaluation): training,
 generation with vLLM, quantization and the system measurements. Job files are in `jobs/`;

@@ -88,6 +88,14 @@ def test_the_audit_skips_the_raw_data_that_is_not_in_the_repository(tmp_path, ca
     audit.SKIPPED.clear()
 
 
+def test_the_audit_skips_the_source_shares_without_the_training_sets(tmp_path, capsys):
+    audit.SKIPPED.clear()
+    audit.audit_source_shares(tmp_path, {})
+    assert audit.SKIPPED == ["source shares of the short set"]
+    assert "training data not in repo" in capsys.readouterr().out
+    audit.SKIPPED.clear()
+
+
 def test_the_audit_says_when_the_generations_are_missing(tmp_path, capsys):
     assert audit.main(["--repo", str(tmp_path)]) == 2
     assert "raw data not in repo" in capsys.readouterr().out
