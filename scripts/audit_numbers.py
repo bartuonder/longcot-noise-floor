@@ -64,7 +64,9 @@ def number(text: str) -> float:
 
 
 def numbers(text: str) -> list[float]:
-    return [float(x.replace(",", "")) for x in re.findall(r"[-+]?\d[\d,]*\.?\d*", text)]
+    return [
+        float(x.replace(",", "")) for x in re.findall(r"[-+]?\d[\d,]*\.?\d*", text.replace("$", ""))
+    ]
 
 
 # ---------------------------------------------------------------------------- loading
@@ -1452,50 +1454,256 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
         check(macro, number(values[macro]), 100 * sources.count("cn_k12") / len(sources), 0.51)
 
 
-def audit_extension(repo: Path, values: dict) -> None:
-    """The counts of the 32k continuation, from the raw files (accuracy needs grading and is not
-    recomputed here): continued responses, those that finished, looped or are still unfinished."""
+MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"  # as in `eval.extended`
+EXTENSION_RUNS = (
+    "base-0.5b",
+    *(f"{m}-d{d}-t{t}" for m in ("full", "lora") for d in (1, 2, 3) for t in (1, 2)),
+)
+
+
+def question_mean(grades: dict) -> float:
+    """Accuracy of one evaluation: the mean over questions of the mean over their samples."""
+    per_question: dict[str, list[bool]] = {}
+    for (question, _), grade in grades.items():
+        per_question.setdefault(question, []).append(grade == "correct")
+    return float(np.mean([np.mean(v) for v in per_question.values()]))
+
+
+def audit_extension(repo: Path, values: dict) -> dict:
+    """The 32k continuation, from the raw files: counts, accuracy at both lengths and the responses.
+
+    The continuation is joined with the stored response, decoded and graded again here with
+    the grader of the study (the grader itself is not independent). Returns the finished
+    responses by (run, question, sample) for the hand check; empty when the raw outputs are
+    missing.
+    """
     folder = repo / "results/extra/extend/all"
     if not folder.exists():
-        print("audit: results/extra/extend/all not present, 32k counts not recomputed")
-        return
-    totals: dict[str, dict[str, int]] = {}
-    for run_dir in sorted(folder.iterdir()):
-        run = run_dir.name
+        print("audit: results/extra/extend/all not present, 32k continuation not recomputed")
+        return {}
+    try:
+        from transformers import AutoTokenizer
+
+        from eval import extend
+        from eval.benchmarks import load_questions
+        from eval.metrics import has_loop
+        from eval.runner import grade_rows
+        from eval.verifier import extract_answer
+    except ImportError:
+        print("audit: transformers missing, 32k continuation not recomputed")
+        return {}
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=MODEL_REVISION)
+    gold = {q.id: q.answer for q in load_questions("math500")}
+    check("ExtLimit", number(values["ExtLimit"]), extend.TOTAL_LIMIT, 0)
+    finished_responses: dict[tuple[str, str, int], dict] = {}
+    per_run: dict[str, dict] = {}
+    for run in EXTENSION_RUNS:
         base = repo / "results/runs" / ("base-eval" if run == "base-0.5b" else run)
         raw = {
             (r["question_id"], r["sample_index"]): r
-            for r in jsonl(base / "generations" / run / "math500.raw.jsonl")
+            for r in jsonl(base / f"generations/{run}/math500.raw.jsonl")
         }
-        method = "Base" if run == "base-0.5b" else "Full" if run.startswith("full-") else "Lora"
-        found = totals.setdefault(
-            method, dict.fromkeys(("Runs", "Continued", "Finished", "Looping", "Unfinished"), 0)
-        )
-        extension = jsonl(run_dir / "math500.extend.jsonl")
-        unique = {(e["question_id"], e["sample_index"]): e for e in extension}
-        expected = sum(
-            r["finish_reason"] == "length" and not has_loop(r["token_ids"]) for r in raw.values()
-        )
+        graded_before = {
+            (r["question_id"], r["sample_index"]): r["grade"]
+            for r in jsonl(base / f"generations/{run}/math500.jsonl")
+        }
+        extension = {
+            (e["question_id"], e["sample_index"]): e
+            for e in jsonl(folder / run / "math500.extend.jsonl")
+        }
+        expected = {
+            key
+            for key, r in raw.items()
+            if r["finish_reason"] == "length" and not has_loop(r["token_ids"])
+        }
         check(
-            f"32k {run} continued responses equal those cut off and not looping",
-            len(unique),
-            expected,
+            f"32k {run}: continued responses are those cut off and not looping",
+            len(extension),
+            len(expected),
             0,
         )
-        found["Runs"] += 1
-        for key, e in unique.items():
+        assert set(extension) == expected, (
+            f"{run}: the continued responses differ from those cut off"
+        )
+        rows = []
+        for key, e in extension.items():
             ids = [*raw[key]["token_ids"], *e["new_token_ids"]]
-            if e["finish_reason"] == "stop":
-                found["Finished"] += 1
-            elif has_loop(ids):
-                found["Looping"] += 1
+            rows.append(
+                {
+                    "question_id": key[0],
+                    "sample_index": key[1],
+                    "text": tokenizer.decode(ids, skip_special_tokens=True),
+                    "ids": ids,
+                    "finish_reason": e["finish_reason"],
+                    "join": len(tokenizer.decode(raw[key]["token_ids"], skip_special_tokens=True)),
+                }
+            )
+        after = {
+            (r["question_id"], r["sample_index"]): r for r in grade_rows(rows, gold, workers=3)
+        }
+        found = dict.fromkeys(
+            ("continued", "finished", "looping", "unfinished", "correct", "gained", "lost"), 0
+        )
+        correct32 = dict(graded_before)
+        for key, r in after.items():
+            found["continued"] += 1
+            if r["finish_reason"] == "stop":
+                found["finished"] += 1
+                found["correct"] += r["grade"] == "correct"
+                finished_responses[(run, *key)] = {
+                    "text": r["text"],
+                    "join": r["join"],
+                    "grade": r["grade"],
+                    "before": graded_before[key],
+                    "answer": extract_answer(r["text"]),
+                }
+            elif has_loop(r["ids"]):
+                found["looping"] += 1
             else:
-                found["Unfinished"] += 1
-            found["Continued"] += 1
-    for method, found in totals.items():
-        for name, count in found.items():
-            check(f"Ext{method}{name}", number(values[f"Ext{method}{name}"]), count, 0)
-    check("ExtRunsDone", number(values["ExtRunsDone"]), sum(f["Runs"] for f in totals.values()), 0)
+                found["unfinished"] += 1
+            was, now = graded_before[key] == "correct", r["grade"] == "correct"
+            found["gained"] += now and not was
+            found["lost"] += was and not now
+            correct32[key] = r["grade"]
+        found["diff"] = 100 * (question_mean(correct32) - question_mean(graded_before))
+        per_run[run] = found
+    totals = {
+        "Base": [per_run["base-0.5b"]],
+        "Full": [v for k, v in per_run.items() if k.startswith("full-")],
+        "Lora": [v for k, v in per_run.items() if k.startswith("lora-")],
+    }
+    for method, group in totals.items():
+        for name, key in (
+            ("Runs", None),
+            ("Continued", "continued"),
+            ("Finished", "finished"),
+            ("Looping", "looping"),
+            ("Unfinished", "unfinished"),
+        ):
+            mine = len(group) if key is None else sum(g[key] for g in group)
+            check(f"Ext{method}{name}", number(values[f"Ext{method}{name}"]), mine, 0)
+        diffs = [g["diff"] for g in group]
+        check(f"Ext{method}Diff", number(values[f"Ext{method}Diff"]), np.mean(diffs), 0.0051)
+        check(f"Ext{method}DiffMin", number(values[f"Ext{method}DiffMin"]), min(diffs), 0.0051)
+        check(f"Ext{method}DiffMax", number(values[f"Ext{method}DiffMax"]), max(diffs), 0.0051)
+    for name, key in (
+        ("Continued", "continued"),
+        ("Finished", "finished"),
+        ("Correct", "correct"),
+        ("Gained", "gained"),
+        ("Lost", "lost"),
+    ):
+        check(
+            f"ExtAll{name}",
+            number(values[f"ExtAll{name}"]),
+            sum(g[key] for g in per_run.values()),
+            0,
+        )
+    check("ExtRunsDone", number(values["ExtRunsDone"]), len(per_run), 0)
+    # The text says that a further doubling of the budget adds less than the step from 8k to 16k.
+    for method, gain in (("Full", "BudgetGainFull"), ("Lora", "BudgetGainLora")):
+        check(
+            f"32k gain of {method} is below the gain from 8k to 16k",
+            1,
+            float(number(values[f"Ext{method}Diff"]) < number(values[gain])),
+            0,
+        )
+    return finished_responses
+
+
+def audit_hand_check(repo: Path, values: dict, finished: dict) -> None:
+    """The mechanical columns of the hand check, recomputed from the responses, and its counts."""
+    path = repo / "results/analysis/audit_continuation.csv"
+    if not finished or not path.exists():
+        print("audit: hand check of the 32k grading not recomputed")
+        return
+    from eval.benchmarks import load_questions
+    from eval.verifier import grade
+
+    gold = {q.id: q.answer for q in load_questions("math500")}
+    rows = csv_rows(path)
+    flipped = 0
+    for row in rows:
+        key = (row["run_id"], row["question_id"], int(row["sample_index"]))
+        found = finished[key]
+        name = f"hand check {key[0]} {key[1]} {key[2]}"
+        check(f"{name}: graded", 1, float(found["grade"] == row["graded"]), 0)
+        check(f"{name}: gold", 1, float(gold[key[1]] == row["gold"]), 0)
+        check(f"{name}: extracted", 1, float((found["answer"] or "") == row["extracted"]), 0)
+        in_continuation = (
+            found["answer"] is not None and found["text"].rfind("\\boxed") >= found["join"]
+        )
+        expected = "yes" if in_continuation else ("none" if found["answer"] is None else "no")
+        check(
+            f"{name}: answer in the continuation",
+            1,
+            float(expected == row["answer_in_continuation"]),
+            0,
+        )
+        if row["set"] == "correct":
+            swapped = (
+                grade(row["gold"], "-7919") == "wrong"
+                and grade(row["gold"], found["answer"]) == "correct"
+            )
+        else:
+            own = found["answer"] is None or grade(row["gold"], found["answer"]) == "wrong"
+            swapped = grade(row["gold"], row["gold"]) == "correct" and own
+        flipped += swapped
+        check(
+            f"{name}: swap flips the grade",
+            1,
+            float(swapped == (row["swap_flips_grade"] == "yes")),
+            0,
+        )
+    check("AuditSwapN", number(values["AuditSwapN"]), len(rows), 0)
+    check("AuditSwapFlipped", number(values["AuditSwapFlipped"]), flipped, 0)
+    right = [r for r in rows if r["set"] == "correct"]
+    seen = [r for r in rows if r["set"] == "finished"]
+    check("AuditCorrectN", number(values["AuditCorrectN"]), len(right), 0)
+    check("AuditFinishedN", number(values["AuditFinishedN"]), len(seen), 0)
+    check(
+        "AuditFromContinuation",
+        number(values["AuditFromContinuation"]),
+        sum(r["answer_in_continuation"] == "yes" for r in seen),
+        0,
+    )
+    check(
+        "AuditNoAnswer", number(values["AuditNoAnswer"]), sum(r["extracted"] == "" for r in seen), 0
+    )
+    check(
+        "AuditCorrectMatch",
+        number(values["AuditCorrectMatch"]),
+        sum(r["answer_equals_gold"] == "yes" for r in right),
+        0,
+    )
+    check(
+        "AuditCorrectConsistent",
+        number(values["AuditCorrectConsistent"]),
+        sum(r["derivation_consistent"] == "yes" for r in right),
+        0,
+    )
+    check(
+        "AuditCorrectFalsePositive",
+        number(values["AuditCorrectFalsePositive"]),
+        sum(r["answer_equals_gold"] == "no" for r in right),
+        0,
+    )
+
+
+def audit_paper_text(repo: Path, values: dict) -> None:
+    """The abstract has at most five sentences and 230 words once its macros are filled in."""
+    source = (repo / "paper/main.tex").read_text(encoding="utf-8")
+    abstract = source.split(r"\begin{abstract}")[1].split(r"\end{abstract}")[0]
+    text = re.sub(r"\\([A-Za-z]+)\{\}", lambda m: values.get(m.group(1), m.group(0)), abstract)
+    text = re.sub(r"\\ref\{[^}]*\}", "5", text)
+    text = text.replace("~", " ").replace("$-$", "-").replace("\\%", "%").replace("\\_", "_")
+    text = text.replace("``", '"').replace("''", '"')
+    words = text.split()
+    sentences = re.split(r"(?<=[a-z\)\"%])\.\s+(?=[A-Z])", " ".join(words))
+    check("abstract has at most 230 words", 1, float(len(words) <= 230), 0)
+    check("abstract has at most 5 sentences", 1, float(len(sentences) <= 5), 0)
+    print(f"audit: abstract has {len(words)} words and {len(sentences)} sentences")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1520,7 +1728,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_relative_loss(study, models, values)
     audit_luo(study, models, values, repo)
     audit_control(study, repo, values)
-    audit_extension(repo, values)
+    finished = audit_extension(repo, values)
+    audit_hand_check(repo, values, finished)
+    audit_paper_text(repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]
