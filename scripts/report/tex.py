@@ -507,6 +507,7 @@ def rules_table(prereg: Path) -> str:
 
 
 README_START, README_END = "<!-- results:start -->", "<!-- results:end -->"
+POSTHOC_START, POSTHOC_END = "<!-- posthoc:start -->", "<!-- posthoc:end -->"
 
 
 def readme_results(values: Mapping[str, str]) -> str:
@@ -571,14 +572,110 @@ def readme_results(values: Mapping[str, str]) -> str:
     return "\n".join(lines)
 
 
+def readme_posthoc(values: Mapping[str, str]) -> str:
+    """The post-hoc analyses in the README, with the numbers and the limits of the paper."""
+    v = {name: value.replace(r"\_", "_") for name, value in values.items()}
+    # The sentences below word these outcomes; another outcome needs other sentences.
+    if (v["CtlDecision"], v["CtlMixVerdict"]) != ("general_sft", "influential"):
+        raise ValueError("the README text does not fit the outcome of the short-solution control")
+
+    def span(name: str) -> str:
+        return f"{v[name]} [{v[name + 'Low']}, {v[name + 'High']}]"
+
+    arms = (
+        ("Base model, seed-0 evaluation", v["CtlAccBaseSeed"]),
+        ("Base model, mean of four evaluations", v["CtlAccBaseFour"]),
+        ("Full, short solutions (two seeds)", v["CtlAccShort"]),
+        ("Full, long traces, same problems (one seed)", v["CtlAccLongmatch"]),
+        ("Full, long traces, subset 1 (seed 1)", v["CtlAccOriginal"]),
+    )
+    lines = [
+        "These analyses were added after the main results (post-hoc, exploratory) and change no "
+        "verdict of the preregistration. Their plans and decision rule are in "
+        "[`docs/deviations.md`](docs/deviations.md).",
+        "",
+        "### Short chain-of-thought control and matched long traces",
+        "",
+        "Full fine-tuning on the short NuminaMath solutions instead of the long traces, and a "
+        "matched run on the long traces of the same problems. Accuracy on MATH-500:",
+        "",
+        "| Arm | Accuracy (%) |",
+        "| --- | --- |",
+        *(f"| {arm} | {accuracy} |" for arm, accuracy in arms),
+        "",
+        f"The short arm ends {span('CtlBaseDiff')} points from the mean of the four base "
+        f"evaluations (the reference of the rule fixed beforehand), {span('CtlBaseSeedDiff')} "
+        f"from the seed-0 evaluation and {span('CtlLongDiff')} from the matched long arm, below "
+        "it. By the rule, the long traces add no further loss in this recipe beyond that seen "
+        "after fine-tuning on short solutions, which lowers the accuracy as well. The matched "
+        f"long arm minus the original run on subset 1 is {span('CtlMixDiff')} points, so by the "
+        "rule the problem mix counts as influential.",
+        "",
+        f"With LoRA (two seeds, outside the rule) the short solutions reach "
+        f"{v['CtlLoraShortAcc']}% against {v['CtlLoraLongAcc']}% for LoRA on the long traces of "
+        f"subset 1, {span('CtlLoraDiff')} points: the opposite direction to full fine-tuning, on "
+        "a different problem set.",
+        "",
+        "Limits:",
+        "",
+        "- The short arm overfits heavily; its accuracy is that of the last checkpoint.",
+        f"- The short set is {v['CtlShareCnkShort']}% problems of one source "
+        f"(`{v['CtlSourceName']}`), against {v['CtlShareCnkOriginal']}% in subset 1.",
+        "- The contrast is long R1 traces against short solutions with everything that comes "
+        "with them (style, think tags, self-correction, number of target tokens; mean response "
+        f"length {v['CtlTokensShort']} against {v['CtlTokensLongmatch']} tokens). It does not "
+        "isolate trace length.",
+        "- The matched long arm is a single run, with full fine-tuning only.",
+        "- Nothing here says what happens with other data recipes or sizes.",
+        "",
+        f"### Continuation to {v['ExtLimit']} tokens",
+        "",
+        f"Responses of the base model and of the six full and six LoRA main runs that stopped at "
+        f"{v['NewTokens']} tokens and did not end in a repeated block were continued to "
+        f"{v['ExtLimit']} tokens, prompt included, and graded again. Of {v['ExtAllContinued']} "
+        f"continued responses {v['ExtAllFinished']} finished and {v['ExtAllCorrect']} of those "
+        f"are correct; {v['ExtAllLost']} that were correct before stopped being correct. "
+        f"Accuracy changed by {v['ExtFullDiff']} points on average over the full runs "
+        f"({v['ExtFullDiffMin']} to {v['ExtFullDiffMax']} per run), {v['ExtLoraDiff']} over the "
+        f"LoRA runs and {v['ExtBaseDiff']} for the base model, against differences from the "
+        f"base model of {v['DeltaFull']} (full) and {v['DeltaLora']} (LoRA) points at "
+        f"{v['NewTokens']} tokens.",
+        "",
+        "Limits:",
+        "",
+        "- The models were trained on shorter sequences, so what lies beyond that length is "
+        "outside the training distribution; nothing is said about a model trained on longer "
+        "sequences.",
+        "- Looping responses were not continued, and no budget beyond this one doubling was tried.",
+        f"- In a hand check of {v['AuditCorrectN']} responses that are correct after the "
+        f"continuation, {v['AuditCorrectFalsePositive']} was graded correct although it "
+        "concludes that three values are solutions, and a derivation of the answer could be "
+        f"followed in only {v['AuditCorrectConsistent']}, so part of the gain is answers that "
+        "were not derived.",
+        f"- The main evaluation grades by the same rule. Of its {v['AuditBoxedCorrect']} correct "
+        f"responses (base model and twelve main runs), {v['AuditBoxedMulti']} "
+        f"({v['AuditBoxedShare']}%) name more than one different boxed value after the closing "
+        "think tag. This bounds the uncertainty of the rule from above; it is not a "
+        "false-positive rate.",
+    ]
+    return "\n".join(lines)
+
+
+def _replace_block(text: str, start: str, end: str, block: str, path: Path) -> str:
+    if start not in text or end not in text:
+        raise ValueError(f"{path} lacks the {start} and {end} markers")
+    head, _, rest = text.partition(start)
+    _, _, tail = rest.partition(end)
+    return f"{head}{start}\n{block}\n{end}{tail}"
+
+
 def update_readme(path: Path, values: Mapping[str, str]) -> bool:
-    """Replace the block between the result markers; True if the file changed."""
+    """Replace the blocks between the markers; True if the file changed."""
     text = Path(path).read_text(encoding="utf-8")
-    if README_START not in text or README_END not in text:
-        raise ValueError(f"{path} lacks the {README_START} and {README_END} markers")
-    head, _, rest = text.partition(README_START)
-    _, _, tail = rest.partition(README_END)
-    new = f"{head}{README_START}\n{readme_results(values)}\n{README_END}{tail}"
+    new = _replace_block(text, README_START, README_END, readme_results(values), path)
+    # The second block is optional, and needs the control and continuation values.
+    if POSTHOC_START in text:
+        new = _replace_block(new, POSTHOC_START, POSTHOC_END, readme_posthoc(values), path)
     if new == text:
         return False
     atomic_write_text(Path(path), new)

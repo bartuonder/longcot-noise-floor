@@ -37,6 +37,47 @@ Repeated evaluations of the base model have a standard deviation of 1.6 points, 
 
 Full discussion, tables and limitations are in the paper (`paper/`).
 
+## Post-hoc analyses
+
+<!-- posthoc:start -->
+These analyses were added after the main results (post-hoc, exploratory) and change no verdict of the preregistration. Their plans and decision rule are in [`docs/deviations.md`](docs/deviations.md).
+
+### Short chain-of-thought control and matched long traces
+
+Full fine-tuning on the short NuminaMath solutions instead of the long traces, and a matched run on the long traces of the same problems. Accuracy on MATH-500:
+
+| Arm | Accuracy (%) |
+| --- | --- |
+| Base model, seed-0 evaluation | 30.8 |
+| Base model, mean of four evaluations | 31.7 |
+| Full, short solutions (two seeds) | 8.1 |
+| Full, long traces, same problems (one seed) | 12.2 |
+| Full, long traces, subset 1 (seed 1) | 14.8 |
+
+The short arm ends -23.6 [-26.9, -20.3] points from the mean of the four base evaluations (the reference of the rule fixed beforehand), -22.8 [-25.9, -19.6] from the seed-0 evaluation and -4.2 [-6.9, -1.5] from the matched long arm, below it. By the rule, the long traces add no further loss in this recipe beyond that seen after fine-tuning on short solutions, which lowers the accuracy as well. The matched long arm minus the original run on subset 1 is -2.5 [-5.4, +0.4] points, so by the rule the problem mix counts as influential.
+
+With LoRA (two seeds, outside the rule) the short solutions reach 16.7% against 12.8% for LoRA on the long traces of subset 1, +3.9 [+1.6, +6.2] points: the opposite direction to full fine-tuning, on a different problem set.
+
+Limits:
+
+- The short arm overfits heavily; its accuracy is that of the last checkpoint.
+- The short set is 92% problems of one source (`cn_k12`), against 56% in subset 1.
+- The contrast is long R1 traces against short solutions with everything that comes with them (style, think tags, self-correction, number of target tokens; mean response length 819 against 8,394 tokens). It does not isolate trace length.
+- The matched long arm is a single run, with full fine-tuning only.
+- Nothing here says what happens with other data recipes or sizes.
+
+### Continuation to 32,768 tokens
+
+Responses of the base model and of the six full and six LoRA main runs that stopped at 16,384 tokens and did not end in a repeated block were continued to 32,768 tokens, prompt included, and graded again. Of 4,538 continued responses 1,095 finished and 39 of those are correct; 0 that were correct before stopped being correct. Accuracy changed by +0.27 points on average over the full runs (+0.15 to +0.65 per run), +0.06 over the LoRA runs and +0.00 for the base model, against differences from the base model of -16.9 (full) and -17.5 (LoRA) points at 16,384 tokens.
+
+Limits:
+
+- The models were trained on shorter sequences, so what lies beyond that length is outside the training distribution; nothing is said about a model trained on longer sequences.
+- Looping responses were not continued, and no budget beyond this one doubling was tried.
+- In a hand check of 10 responses that are correct after the continuation, 1 was graded correct although it concludes that three values are solutions, and a derivation of the answer could be followed in only 1, so part of the gain is answers that were not derived.
+- The main evaluation grades by the same rule. Of its 3,882 correct responses (base model and twelve main runs), 26 (0.7%) name more than one different boxed value after the closing think tag. This bounds the uncertainty of the rule from above; it is not a false-positive rate.
+<!-- posthoc:end -->
+
 ## Reproduce
 
 Requires [uv](https://docs.astral.sh/uv/) and make.

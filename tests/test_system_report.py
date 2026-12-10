@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 from scripts.report import system, tex
 from scripts.tables import read_csv
 
@@ -151,6 +153,11 @@ def test_the_readme_results_table_is_the_one_the_report_would_write(tmp_path):
     block = text.split(tex.README_START)[1].split(tex.README_END)[0].strip("\n")
     assert block == tex.readme_results(values)
     assert values["DeltaFull"] in block and values["CostRatioHigh"] in block
+    posthoc = text.split(tex.POSTHOC_START)[1].split(tex.POSTHOC_END)[0].strip("\n")
+    assert posthoc == tex.readme_posthoc(values)
+    assert values["ExtAllContinued"] in posthoc and "\\" not in posthoc
+    with pytest.raises(ValueError, match="outcome"):
+        tex.readme_posthoc({**values, "CtlDecision": "undecided"})
     copy = tmp_path / "README.md"
     copy.write_text(f"before\n{tex.README_START}\nold\n{tex.README_END}\nafter\n", encoding="utf-8")
     assert tex.update_readme(copy, values) is True
