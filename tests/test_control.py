@@ -67,6 +67,39 @@ def test_without_files_every_macro_is_missing(tmp_path):
     found = control.macros(tmp_path)
     assert set(found) == set(control.NAMES)
     assert found["CtlBaseDiff"] == control.MISSING
+    assert found["ExtFullDiff"] == control.MISSING
+    assert found["ExtRunsExpected"] == "13"
+
+
+def test_extension_macros_follow_the_runs_that_are_present(tmp_path):
+    def row(run_id, before, after, continued, finished, looping, unfinished):
+        return {
+            "run_id": run_id,
+            "accuracy_16k": before,
+            "accuracy_32k": after,
+            "continued": continued,
+            "continued_finished": finished,
+            "continued_looping": looping,
+            "continued_unfinished": unfinished,
+        }
+
+    write_csv(
+        tmp_path / "extension.csv",
+        [
+            row("base-0.5b", 0.3, 0.3, 38, 1, 1, 36),
+            row("full-d1-t1", 0.1475, 0.1505, 387, 158, 67, 162),
+            row("full-d1-t2", 0.135, 0.1365, 422, 134, 79, 209),
+        ],
+    )
+    found = control.extension_macros(tmp_path)
+    assert found["ExtRunsDone"] == "3"
+    assert found["ExtFullRuns"] == "2"
+    assert found["ExtFullDiff"] == "+0.23"
+    assert found["ExtFullDiffMin"] == "+0.15"
+    assert found["ExtFullDiffMax"] == "+0.30"
+    assert found["ExtFullContinued"] == "809"
+    assert found["ExtFullFinished"] == "292"
+    assert found["ExtLoraRuns"] == control.MISSING
 
 
 def test_arms_table_has_one_row_per_arm(tmp_path):

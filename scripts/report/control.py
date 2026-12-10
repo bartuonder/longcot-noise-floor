@@ -1,6 +1,6 @@
-"""Numbers of the short-solution control for the paper (post-hoc).
+"""Numbers of the short-solution control and of the 32k continuation for the paper (post-hoc).
 
-They come from raw outputs under `results/extra`, which are not part of the release. This
+Both come from raw outputs under `results/extra`, which are not part of the release. This
 module turns them into small CSV files under `results/analysis` (committed, like the other
 analysis files); the macros and the table of the paper are read from those files only, so a
 clone without `results/extra` keeps the committed values.
@@ -9,6 +9,7 @@ clone without `results/extra` keeps the committed values.
 """
 
 import argparse
+import csv
 import json
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -123,6 +124,21 @@ def write_control(runs: Path, extra: Path, analysis: Path) -> None:
     write_csv(analysis / "control_arms.csv", rows)
 
 
+def write_extension(extra: Path, analysis: Path) -> int:
+    """One row per continued run, from `summary-all.csv` of `eval.extended` (or the partial
+    summaries when it is missing); returns the count."""
+    combined = extra / "extend" / "summary-all.csv"
+    files = [combined] if combined.exists() else sorted((extra / "extend").glob("summary-*.csv"))
+    rows: dict[str, dict[str, str]] = {}
+    for path in files:
+        with path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                rows[row["run_id"]] = row
+    if rows:
+        write_csv(analysis / "extension.csv", [rows[k] for k in sorted(rows)])
+    return len(rows)
+
+
 # ------------------------------------------------------------------------------ macros
 
 
@@ -187,11 +203,32 @@ CONTROL_MACROS |= {
     "CtlAdded": ("short_added", thousands),
 }
 
+# Per method: runs counted, change in accuracy (mean and range over runs, in points) and the
+# continued responses by outcome (summed over runs).
+EXTENSION_METHODS = {"Base": "base-0.5b", "Full": "full-", "Lora": "lora-"}
+EXTENSION_NAMES = tuple(
+    f"Ext{method}{name}"
+    for method in EXTENSION_METHODS
+    for name in (
+        "Runs",
+        "Diff",
+        "DiffMin",
+        "DiffMax",
+        "Continued",
+        "Finished",
+        "Looping",
+        "Unfinished",
+    )
+)
+EXTENSION_EXPECTED = {"Base": 1, "Full": 6, "Lora": 6}
 NAMES = (
     *CONTROL_MACROS,
     "CtlDecision",
     "CtlDecisionText",
     "CtlMixVerdict",
+    *EXTENSION_NAMES,
+    "ExtRunsDone",
+    "ExtRunsExpected",
 )
 
 
@@ -216,8 +253,42 @@ def control_macros(analysis: Path) -> dict[str, str]:
     return result
 
 
+def extension_macros(analysis: Path) -> dict[str, str]:
+    """Macros of the 32k continuation: they follow the runs that are in `extension.csv`."""
+    path = analysis / "extension.csv"
+    rows = read_csv(path) if path.exists() else []
+    result = dict.fromkeys(EXTENSION_NAMES, MISSING)
+    result["ExtRunsDone"] = str(len(rows)) if rows else MISSING
+    result["ExtRunsExpected"] = str(sum(EXTENSION_EXPECTED.values()))
+    for method, prefix in EXTENSION_METHODS.items():
+        mine = [r for r in rows if r["run_id"].startswith(prefix)]
+        if not mine:
+            continue
+        diffs = [float(r["accuracy_32k"]) - float(r["accuracy_16k"]) for r in mine]
+        total = {
+            key: sum(int(float(r[key])) for r in mine)
+            for key in (
+                "continued",
+                "continued_finished",
+                "continued_looping",
+                "continued_unfinished",
+            )
+        }
+        result |= {
+            f"Ext{method}Runs": str(len(mine)),
+            f"Ext{method}Diff": f"{100 * float(np.mean(diffs)):+.2f}",
+            f"Ext{method}DiffMin": f"{100 * min(diffs):+.2f}",
+            f"Ext{method}DiffMax": f"{100 * max(diffs):+.2f}",
+            f"Ext{method}Continued": f"{total['continued']:,}",
+            f"Ext{method}Finished": f"{total['continued_finished']:,}",
+            f"Ext{method}Looping": f"{total['continued_looping']:,}",
+            f"Ext{method}Unfinished": f"{total['continued_unfinished']:,}",
+        }
+    return result
+
+
 def macros(analysis: Path) -> dict[str, str]:
-    return control_macros(analysis)
+    return control_macros(analysis) | extension_macros(analysis)
 
 
 def arms_table(analysis: Path) -> str:
@@ -251,6 +322,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("short-solution control: control_values.csv and control_arms.csv written")
     else:
         print("no raw outputs of the short-solution control; the committed CSV files are kept")
+    done = write_extension(args.extra, args.analysis)
+    print(f"32k continuation: {done} runs in extension.csv" if done else "no 32k summaries found")
 
 
 if __name__ == "__main__":
