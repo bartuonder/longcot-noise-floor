@@ -60,6 +60,16 @@ def test_summary_counts_the_outcomes_of_the_continuation():
     assert result["continued_gained"] == 1 and result["continued_lost"] == 0
 
 
+def test_the_cut_off_share_prints_as_the_unfinished_rate_does():
+    from eval.short_control import arm_summary
+    from scripts.report import tex
+
+    stop = {"finish_reason": "stop", "grade": "correct", "num_tokens": 1}
+    length = {"finish_reason": "length", "grade": "wrong", "num_tokens": 1}
+    made = arm_summary([[stop] * 1905 + [length] * 95])
+    assert tex.points(str(made["cut_off_share"])) == tex.points(str(95 / 2000)) == "4.8"
+
+
 def test_decision_rule_of_the_short_control():
     from eval.short_control import RUN_SD, decide, difference
 

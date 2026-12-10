@@ -49,7 +49,9 @@ def arm_summary(rows_by_run: Sequence[list[Row]]) -> dict[str, float]:
     return {
         "accuracy": float(np.mean([r["grade"] == "correct" for r in rows])),
         "finished_accuracy": float(np.mean([r["grade"] == "correct" for r in finished])),
-        "cut_off_share": 1 - len(finished) / len(rows),
+        # From the counts: 1 - finished / all falls just below an exact half (95 of 2,000 would
+        # print as 4.7 here and as 4.8 in the table of runs).
+        "cut_off_share": (len(rows) - len(finished)) / len(rows),
         "mean_tokens": float(np.mean([r["num_tokens"] for r in rows])),
     }
 

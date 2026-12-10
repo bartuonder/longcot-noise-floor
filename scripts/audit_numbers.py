@@ -1317,6 +1317,15 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
     committed values stay unchecked.
     """
     extra, paper = repo / "results/extra", repo / "paper/generated"
+    # The same evaluation of the base model is in two tables: they must print the same rate.
+    runs = {row[0]: row for row in table_rows(paper / "table_runs.tex")}
+    arm = {row[0]: row for row in table_rows(paper / "table_control.tex")}
+    check(
+        "cut off share of the base model, control table against runs table",
+        number(arm["Base model, seed-0 evaluation"][4]),
+        number(runs["base-0.5b"][5]),
+        0,
+    )
     short_job = extra / "short/short-full-d1/generations"
     long_file = extra / "longmatch/generations/full-longmatch-d1-t1/math500.jsonl"
     lora_job = extra / "short/short-lora-d1/generations"
