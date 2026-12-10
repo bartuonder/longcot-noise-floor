@@ -119,7 +119,13 @@ def run_rows(run_dir: Path, run_id: str, extend_dir: Path, tokenizer: Any) -> tu
     regraded = {
         (r["question_id"], r["sample_index"]): r for r in grade_rows(changed, gold, workers=3)
     }
-    after = [regraded.get((r["question_id"], r["sample_index"]), r) for r in merged]
+    graded = {(r["question_id"], r["sample_index"]): r | {"extended": False} for r in before}
+    after = [
+        regraded.get(
+            (r["question_id"], r["sample_index"]), graded[(r["question_id"], r["sample_index"])]
+        )
+        for r in merged
+    ]
     return before, after
 
 
