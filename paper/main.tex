@@ -120,7 +120,7 @@ al.~\cite{bouthillier2021variance} model data sampling, initialization and hyper
 choice as sources of variance in benchmark comparisons and argue for several trials; RQ2 is a
 small version of that question, with six runs per method and a measured evaluation noise.
 
-\section{Method}
+\section{Method}\label{sec:method}
 \paragraph{Data.} Training traces come from OpenR1-Math-220k~\cite{openr1math220k}. A trace is eligible if its
 answer was verified, its reasoning is complete and closed, and it did not stop for length.
 One trace is drawn per problem (\EligibleProblems{} eligible problems).
@@ -707,7 +707,7 @@ the base model have a standard deviation of \NoiseBaseSd{} points, more than the
 \AnalyticNoiseFull{} points that independent sampling of answers would give, whereas those of
 the one trained model that was evaluated repeatedly have \NoiseTrainedSd{} points, below that
 value; the pooled estimate of \MeasuredNoiseFull{} points is mostly that of the base model
-(Section~\ref{sec:results}, RQ2). The variation between training runs of one type
+(Section~\ref{sec:method}; RQ2 in Section~\ref{sec:results}). The variation between training runs of one type
 could not be told apart from this noise, yet single runs reversed some comparisons between
 methods and between data subsets. A drop as large as the one
 above is far outside this noise; differences of a point or two between single runs are not.
