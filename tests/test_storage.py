@@ -117,6 +117,38 @@ def test_upload_is_retried_until_it_is_verified():
     assert waits == [30, 60]
 
 
+class RefusedError(Exception):
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.response = type("Response", (), {"status_code": status})()
+
+
+def test_a_client_error_is_raised_after_a_few_attempts():
+    attempts, waits = [], []
+
+    def upload():
+        attempts.append(1)
+        raise RefusedError(403)
+
+    with pytest.raises(RefusedError):
+        upload_until_verified(upload, sleep=waits.append)
+    assert len(attempts) == 3
+    assert waits == [30, 60]
+
+
+def test_rate_limits_and_server_errors_are_still_retried():
+    attempts = []
+
+    def upload():
+        attempts.append(1)
+        if len(attempts) < 6:
+            raise RefusedError([429, 500, 429, 503, 408][len(attempts) - 1])
+        return 2
+
+    assert upload_until_verified(upload, sleep=lambda _: None) == 2
+    assert len(attempts) == 6
+
+
 def test_an_unreadable_bootstrap_log_does_not_block_the_upload(tmp_path):
     run = run_directory(tmp_path)
     snapshot_logs(run, tmp_path)  # a directory cannot be copied as a file
