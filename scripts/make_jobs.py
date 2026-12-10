@@ -254,6 +254,138 @@ def training_jobs(gpu_type: str) -> list[Job]:
     return [training_job(r, gpu_type, gpu_tests=i == 0) for i, r in enumerate(run_matrix())]
 
 
+SHORT_SEEDS = (1, 2)
+
+
+def short_job(method: str, gpu_type: str, hours: float) -> Job:
+    """Short chain-of-thought control: subset 1, the same settings, the solution as target."""
+    model, revision = BASE_MODELS["base-0.5b"]
+    stages = [
+        Stage(
+            name="check-data",
+            command=[TRAIN_PYTHON, "-m", "scripts.check_data", "{volume}/data"],
+        )
+    ]
+    for seed in SHORT_SEEDS:
+        run_id = f"{method}-short-d1-t{seed}"
+        served = "{out}/model-t" + str(seed) if method == "full" else "{volume}/served/" + run_id
+        stages += [
+            train_stage(
+                f"train-t{seed}",
+                method,
+                run_id=run_id,
+                model=model,
+                model_revision=revision,
+                train_data="{volume}/data/short_subset1.parquet",
+                validation_data="{volume}/data/short_validation.parquet",
+                seed=seed,
+            ),
+            Stage(
+                name=f"export-t{seed}",
+                command=[
+                    TRAIN_PYTHON,
+                    "-m",
+                    "src.train.export",
+                    "--run",
+                    "{out}/train-t" + str(seed),
+                    "--out",
+                    served,
+                ],
+                stall_minutes=30,
+            ),
+            eval_stage(f"eval-t{seed}", model=served, model_id=run_id),
+        ]
+    return Job(
+        run_id=f"short-{method}-d1",
+        purpose=f"short chain-of-thought control, {method} fine-tuning (post-hoc)",
+        gpu_type=gpu_type,
+        estimated_hours=hours,
+        needs_data=True,
+        stages=[*stages, checksum_stage()],
+    )
+
+
+def extension_job(label: str, run_ids: Sequence[str], gpu_type: str, hours: float) -> Job:
+    """Continue the unfinished, non-looping MATH-500 responses of runs to 32,768 tokens."""
+    stages: list[Stage] = []
+    for run_id in run_ids:
+        base = run_id == "base-0.5b"
+        source = "base-eval" if base else run_id
+        model, revision = BASE_MODELS["base-0.5b"] if base else (None, None)
+        command_model = model or "{volume}/inputs/" + run_id + "/model"
+        stages.append(
+            Stage(
+                name=f"fetch-{run_id}",
+                command=[
+                    TRAIN_PYTHON,
+                    "-m",
+                    "serve.fetch",
+                    "--runs",
+                    source,
+                    "--out",
+                    "{volume}/inputs",
+                ],
+                stall_minutes=30,
+            )
+        )
+        if run_id.startswith("lora"):
+            command_model = "{volume}/served/" + run_id
+            stages.append(
+                Stage(
+                    name=f"export-{run_id}",
+                    command=[
+                        TRAIN_PYTHON,
+                        "-m",
+                        "src.train.export",
+                        "--run",
+                        "{volume}/inputs/" + run_id + "/train",
+                        "--out",
+                        command_model,
+                    ],
+                    stall_minutes=30,
+                )
+            )
+        command = [VLLM_PYTHON, "-m", "eval.extend", "--model", command_model]
+        if revision:
+            command += ["--revision", revision]
+        raw = "{volume}/inputs/" + source + f"/generations/{run_id}/math500.raw.jsonl"
+        command += ["--model-id", run_id, "--source", raw, "--out", "{out}/extend"]
+        stages.append(
+            Stage(
+                name=f"extend-{run_id}",
+                command=command,
+                progress=[f"extend/{run_id}/math500.extend.jsonl"],
+                stall_minutes=60,
+            )
+        )
+    return Job(
+        run_id=f"extend-32k-{label}",
+        purpose=f"32,768-token continuation of unfinished MATH-500 responses, {label} (post-hoc)",
+        gpu_type=gpu_type,
+        estimated_hours=hours,
+        persistent_gb=60,
+        stages=[*stages, checksum_stage()],
+    )
+
+
+def longmatch_job(gpu_type: str, hours: float) -> Job:
+    """Full fine-tuning of `full-d1-t1` on the long traces of the problems of the short set."""
+    run = Run("full-longmatch-d1-t1", "full", 1, 1, hours=hours)
+    job = training_job(run, gpu_type)
+    old = "train_data={volume}/data/subset1.parquet"
+    new = "train_data={volume}/data/longmatch_subset1.parquet"
+    stages = [
+        stage.model_copy(
+            update={"command": [new if part == old else part for part in stage.command]}
+        )
+        for stage in job.stages
+    ]
+    assert any(new in stage.command for stage in stages)
+    return job.model_copy(
+        update={"stages": stages, "purpose": "matched long-trace control (post-hoc)"}
+    )
+
+
 def write_job(job: Job, folder: Path) -> Path:
     path = folder / f"{job.run_id}.yaml"
     data = job.model_dump(mode="json", exclude_defaults=True)
@@ -278,6 +410,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     pilot.add_argument("--hours", type=float, required=True)
     matrix = commands.add_parser("training")
     matrix.add_argument("--gpu-type", required=True)
+    short = commands.add_parser("short")
+    short.add_argument("--method", choices=("full", "lora"), required=True)
+    short.add_argument("--gpu-type", required=True)
+    short.add_argument("--hours", type=float, required=True)
+    match = commands.add_parser("longmatch")
+    match.add_argument("--gpu-type", required=True)
+    match.add_argument("--hours", type=float, required=True)
+    extension = commands.add_parser("extension")
+    extension.add_argument("--label", required=True)
+    extension.add_argument("--runs", nargs="+", required=True)
+    extension.add_argument("--gpu-type", required=True)
+    extension.add_argument("--hours", type=float, required=True)
     args = parser.parse_args(argv)
     args.out.mkdir(exist_ok=True)
     if args.kind == "training":
@@ -286,6 +430,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         jobs = [throughput_job(args.gpu_type, args.label, args.hours)]
     elif args.kind == "lr-pilot":
         jobs = [lr_pilot_job(args.gpu_type, args.hours)]
+    elif args.kind == "short":
+        jobs = [short_job(args.method, args.gpu_type, args.hours)]
+    elif args.kind == "longmatch":
+        jobs = [longmatch_job(args.gpu_type, args.hours)]
+    elif args.kind == "extension":
+        jobs = [extension_job(args.label, args.runs, args.gpu_type, args.hours)]
     else:
         jobs = [base_eval_job(args.gpu_type, args.hours)]
     for job in jobs:

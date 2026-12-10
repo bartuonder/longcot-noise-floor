@@ -14,7 +14,9 @@ from pathlib import Path
 
 import numpy as np
 
-from eval.reference import REPORTED_MATH, SANITY_BAND
+from eval.decisions import SMALLEST_EFFECT
+from eval.reference import LUO_REPORTED, REPORTED_MATH, SANITY_BAND
+from eval.stats import LEVEL
 from scripts.report import tex
 
 MODELS = {"base-0.5b": "Base", "lora-d1-t1": "Lora", "full-d1-t1": "Full"}
@@ -31,6 +33,7 @@ NAMES = (
     "SanityHigh",
     "BaseLargeAccuracy",
     "BaseSeedMean",
+    "BaseSeedGap",
     "BaseRecheckAccuracy",
     "NgramSize",
     "JaccardThreshold",
@@ -63,6 +66,68 @@ NAMES = (
     "ReportLargeRelation",
     "LuoVersion",
     "LuoDate",
+    "NoiseBaseEvals",
+    "NoiseBaseDf",
+    "NoiseBasePods",
+    "NoiseBaseSd",
+    "NoiseTrainedEvals",
+    "NoiseTrainedDf",
+    "NoiseTrainedPods",
+    "NoiseTrainedSd",
+    "NoisePooledDf",
+    "NoiseTrainedRatioFull",
+    "NoiseTrainedRatioFullLow",
+    "NoiseTrainedRatioFullHigh",
+    "NoiseTrainedRatioLora",
+    "NoiseTrainedRatioLoraLow",
+    "NoiseTrainedRatioLoraHigh",
+    "NoiseLeastPooled",
+    "NoiseLeastTrained",
+    "RelLossSmall",
+    "RelLossSmallLow",
+    "RelLossSmallHigh",
+    "RelLossSix",
+    "RelLossSixLow",
+    "RelLossSixHigh",
+    "RelLossLarge",
+    "RelLossLargeLow",
+    "RelLossLargeHigh",
+    "RelLossGap",
+    "RelLossGapLow",
+    "RelLossGapHigh",
+    "LuoBaseMean",
+    "LuoMeanAtFull",
+    "LuoNumbersAt",
+    "LuoUpTo",
+    "LuoGemmaLeft",
+    "LuoRelAtFull",
+    "LuoRelMathFull",
+    "LuoRelMathLora",
+    "LuoRelThreeFull",
+    "LuoRelThreeLora",
+    "LuoEpochs",
+    "LuoBatchSize",
+    "LuoRate",
+    "MathMeanFull",
+    "MathMeanLora",
+    "ThreeBase",
+    "ThreeFull",
+    "ThreeLora",
+    "AdapterExclusion",
+    "FinAccBase",
+    "FinAccFull",
+    "FinAccLora",
+    "FinShareBase",
+    "FinShareFull",
+    "FinShareLora",
+    "FinDiffFull",
+    "FinDiffFullLow",
+    "FinDiffFullHigh",
+    "FinDiffLora",
+    "FinDiffLoraLow",
+    "FinDiffLoraHigh",
+    "FinQuestionsFull",
+    "FinQuestionsLora",
     "NondetDiffLora",
     "NondetRawFull",
     "NondetRawLora",
@@ -92,6 +157,12 @@ def is_posthoc(row: Mapping[str, str]) -> bool:
     return row["scheme"] in POSTHOC_SCHEMES
 
 
+NO_CORRECTION = (
+    f"The intervals are not corrected for multiple comparisons: each is a separate "
+    f"{100 * LEVEL:.0f}\\% interval, so with so many of them some may exclude zero by chance."
+)
+
+
 def one_decimal(value: float) -> str:
     """One decimal, halves rounded up as in the tables: 1.15 is 1.2, not 1.1."""
     exact = Decimal(repr(round(value, 9)))
@@ -109,6 +180,12 @@ def reference(analysis: Path) -> dict[str, str]:
     evaluations = [float(r["accuracy"]) for r in rows if r["model_id"] == "base-0.5b"]
     if evaluations:
         made["BaseSeedMean"] = tex.points(str(sum(evaluations) / len(evaluations)))
+        first = [
+            float(r["accuracy"])
+            for r in rows
+            if r["model_id"] == "base-0.5b" and r["eval_seed"] == "0"
+        ]
+        made["BaseSeedGap"] = tex.points(str(sum(evaluations) / len(evaluations) - first[0]))
     large = [r for r in rows if r["model_id"] == "base-1.5b" and r["eval_seed"] == "0"]
     if large:
         made["BaseLargeAccuracy"] = tex.points(large[0]["accuracy"])
@@ -320,6 +397,135 @@ def versions(root: Path) -> dict[str, str]:
     return made
 
 
+def noise_sources(analysis: Path) -> dict[str, str]:
+    """Where the measured evaluation noise comes from, and the RQ2 ratio without the base model."""
+    made = {}
+    models = tex._optional(analysis / "noise_models.csv")
+    if models:
+        made["NoisePooledDf"] = str(sum(int(r["df"]) for r in models))
+    for r in models:
+        title = "Base" if r["model_id"].startswith("base") else "Trained"
+        made[f"Noise{title}Evals"] = str(int(r["evaluations"]))
+        made[f"Noise{title}Df"] = str(int(r["df"]))
+        made[f"Noise{title}Pods"] = str(int(r["pods"]))
+        made[f"Noise{title}Sd"] = tex.points(r["measured_sd"])
+    for r in tex._optional(analysis / "noise_sensitivity.csv"):
+        title = r["method"].title()
+        if r["source"] == "pooled" and title == "Full":
+            made["NoiseLeastPooled"] = f"{float(r['least_detectable_ratio']):.1f}"
+        if r["source"] == "trained":
+            made[f"NoiseTrainedRatio{title}"] = f"{float(r['ratio']):.2f}"
+            made[f"NoiseTrainedRatio{title}Low"] = f"{float(r['ratio_low']):.2f}"
+            made[f"NoiseTrainedRatio{title}High"] = f"{float(r['ratio_high']):.2f}"
+            made["NoiseLeastTrained"] = f"{float(r['least_detectable_ratio']):.1f}"
+    return made
+
+
+def relative(before: float, after: float) -> float:
+    """Loss as a percentage of the starting value."""
+    return 100 * (before - after) / before
+
+
+def luo_comparison(analysis: Path) -> dict[str, str]:
+    """Numbers written in Luo et al., next to our mean accuracy over the three benchmarks."""
+    rate = f"{LUO_REPORTED['learning_rate']:.0e}".split("e")
+    made = {
+        "LuoBaseMean": one_decimal(LUO_REPORTED["base_mean"]).removesuffix(".0"),
+        "LuoNumbersAt": "Section 2.3",
+        "LuoUpTo": one_decimal(LUO_REPORTED["abstract_loss_at_8k"]).removesuffix(".0"),
+        "LuoGemmaLeft": one_decimal(LUO_REPORTED["gemma_share_of_baseline_at_8k"]).removesuffix(
+            ".0"
+        ),
+        "LuoRelAtFull": f"{relative(LUO_REPORTED['base_mean'], LUO_REPORTED['mean_at_220k']):.0f}",
+        "LuoMeanAtFull": one_decimal(LUO_REPORTED["mean_at_220k"]).removesuffix(".0"),
+        "LuoEpochs": str(LUO_REPORTED["epochs_8k"]),
+        "LuoBatchSize": str(LUO_REPORTED["batch_size_8k"]),
+        "LuoRate": f"\\ensuremath{{{rate[0]}\\times 10^{{{int(rate[1])}}}}}",
+    }
+    means: dict[str, dict[str, float]] = {}
+    for r in tex._optional(analysis / "summary.csv"):
+        if r["eval_seed"] == "0" and r["model_id"].count("1.5b") == 0:
+            means.setdefault(r["model_id"], {})[r["benchmark"]] = float(r["accuracy"])
+    three = {m: np.mean(list(v.values())) for m, v in means.items() if len(v) == 3}
+    base_math = means.get("base-0.5b", {}).get("math500")
+    for method in ("full", "lora"):
+        math = [v["math500"] for m, v in means.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
+        if math:
+            made[f"MathMean{method.title()}"] = tex.points(str(np.mean(math)))
+            if base_math:
+                made[f"LuoRelMath{method.title()}"] = f"{relative(base_math, np.mean(math)):.0f}"
+    if "base-0.5b" in three:
+        made["ThreeBase"] = tex.points(str(three["base-0.5b"]))
+    for method in ("full", "lora"):
+        runs = [v for m, v in three.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
+        if runs:
+            made[f"Three{method.title()}"] = tex.points(str(np.mean(runs)))
+            if "base-0.5b" in three:
+                made[f"LuoRelThree{method.title()}"] = (
+                    f"{relative(three['base-0.5b'], np.mean(runs)):.0f}"
+                )
+    return made
+
+
+def relative_loss(analysis: Path) -> dict[str, str]:
+    """RQ6: change of accuracy relative to the base model of the same size (post-hoc)."""
+    names = {
+        "0.5B LoRA subset 1 seed 1": "RelLossSmall",
+        "0.5B LoRA six runs": "RelLossSix",
+        "1.5B LoRA subset 1 seed 1": "RelLossLarge",
+        "1.5B minus 0.5B, LoRA subset 1 seed 1": "RelLossGap",
+    }
+    made = {}
+    for r in tex._optional(analysis / "relative_loss.csv"):
+        name = names[r["comparison"]]
+        made[name] = tex.signed(r["relative_change"])
+        made[f"{name}Low"] = tex.signed(r["relative_low"])
+        made[f"{name}High"] = tex.signed(r["relative_high"])
+    return made
+
+
+def adapter_exclusion(analysis: Path) -> dict[str, str]:
+    """RQ3: which effects of the smallest size the interval of LoRA minus full excludes."""
+    values = {r["name"]: r["value"] for r in tex._optional(analysis / "values.csv")}
+    if "lora_minus_full_high" not in values:
+        return {}
+    low, high = float(values["lora_minus_full_low"]), float(values["lora_minus_full_high"])
+    effect = SMALLEST_EFFECT
+    text = ""
+    if high < effect:
+        text += (
+            f"The upper limit of the interval ({tex.signed(str(high))} points) is below the "
+            f"smallest effect of interest ({100 * effect:.0f} points), so an advantage of LoRA of "
+            "that size is excluded for these runs. "
+        )
+    else:
+        text += "The interval does not exclude an advantage of LoRA of the smallest effect. "
+    if low > -effect:
+        text += (
+            f"The lower limit ({tex.signed(str(low))} points) is above minus the smallest effect, "
+            "so a disadvantage of that size is excluded as well."
+        )
+    return {"AdapterExclusion": text.strip()}
+
+
+def finished_accuracy(analysis: Path) -> dict[str, str]:
+    """Accuracy among finished responses (post-hoc): `finished.csv` of `scripts.report.extra`."""
+    made = {}
+    for r in tex._optional(analysis / "finished.csv"):
+        if r["group"] == "base":
+            made["FinAccBase"] = tex.points(r["finished_accuracy"])
+            made["FinShareBase"] = tex.points(r["finished_share"])
+        elif r["run_id"] == "mean":
+            title = r["group"].title()
+            made[f"FinAcc{title}"] = tex.points(r["finished_accuracy"])
+            made[f"FinShare{title}"] = tex.points(r["finished_share"])
+            made[f"FinDiff{title}"] = tex.signed(r["difference"])
+            made[f"FinDiff{title}Low"] = tex.signed(r["difference_low"])
+            made[f"FinDiff{title}High"] = tex.signed(r["difference_high"])
+            made[f"FinQuestions{title}"] = str(int(float(r["questions_paired"]) + 0.5))
+    return made
+
+
 def luo_version(root: Path) -> dict[str, str]:
     """The arXiv version of the replicated study that was read, from the verification log."""
     path = Path(root) / "docs" / "verification.md"
@@ -360,6 +566,11 @@ def macros(analysis: Path, results: Path, root: Path) -> dict[str, str]:
         single_runs(analysis),
         run_spread(analysis),
         repeats(analysis),
+        finished_accuracy(analysis),
+        noise_sources(analysis),
+        adapter_exclusion(analysis),
+        relative_loss(analysis),
+        luo_comparison(analysis),
         quantization(analysis, results),
         versions(root),
         luo_version(root),
@@ -404,7 +615,7 @@ def terciles_note(analysis: Path) -> str:
         + ", ".join(tex.points(str(accuracy[t])) for t in TERCILES if t in accuracy)
         for model, accuracy in start.items()
     )
-    return text + ".\n"
+    return text + ". " + NO_CORRECTION + "\n"
 
 
 def quantization_note(analysis: Path) -> str:
@@ -416,7 +627,7 @@ def quantization_note(analysis: Path) -> str:
         "length). Short and long bf16: accuracy of those thirds in bf16. "
     )
     if not rows:
-        return text + "\n"
+        return text + NO_CORRECTION + "\n"
     text += (
         "The preregistered rule supports the hypothesis for a row if the long $-$ short "
         "interval lies below zero. "
@@ -430,7 +641,7 @@ def quantization_note(analysis: Path) -> str:
             f"{label} ({n['Variants']}): interval below zero in {n['LongWorse']}, includes "
             f"zero in {n['Undetermined']}, above zero in {n['ShortWorse']}. "
         )
-    return text.rstrip() + "\n"
+    return text.rstrip() + " " + NO_CORRECTION + "\n"
 
 
 def variance_note(analysis: Path) -> str:

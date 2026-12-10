@@ -110,9 +110,11 @@ def test_figures_tables_and_every_macro_are_produced(report):
     made = {p.name for p in (out / "generated").iterdir()}
     assert {"delta.pdf", "budget.pdf", "outcomes.pdf", "training.pdf"} <= made
     assert {"numbers.tex", "table_runs.tex", "deviations.tex", "system_throughput.tex"} <= made
-    # The synthetic study has no quantization runs, so only their macros stay open.
+    # The synthetic study has no quantization runs and none of the post-hoc controls, so only
+    # their macros stay open.
     open_names = [name for name, value in values.items() if value == tex.MISSING]
-    assert not [name for name in open_names if not name.startswith(("Quant", "Nll", "KvCal"))]
+    post_hoc = ("Quant", "Nll", "KvCal", "GpuQuant", "Ctl", "Ext", "Audit")
+    assert not [name for name in open_names if not name.startswith(post_hoc)]
     assert all(re.fullmatch(r"[A-Za-z]+", name) for name in values)
 
 
@@ -192,3 +194,9 @@ def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
     assert nll.count("0.500 & 0.400") == 2
     table = tmp_path / "generated" / "table_quantization_accuracy.tex"
     assert "fp8" in table.read_text(encoding="utf-8")
+
+
+def test_the_rules_table_has_a_real_minus_sign(report):
+    out, _ = report
+    body = (out / "generated" / "table_rules.tex").read_text(encoding="utf-8")
+    assert "$-$2 points" in body and " -2 points" not in body

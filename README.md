@@ -51,7 +51,7 @@ python -m scripts.audit_numbers   # recompute the paper numbers from the raw fil
 On the CPU (no GPU needed): the data checks, all tests, the statistics and decision rules, the
 figures, the LaTeX tables and macros, the Overleaf zip and the number audit.
 `make reproduce-analysis` first downloads the released generations (the dataset repository
-below), then runs `make report`. It downloads about 6 GB and takes about 20 minutes.
+below), then runs `make report`. It downloads about 9 GB and takes about 20 minutes.
 
 On rented GPUs only (RunPod; one A40 per training run and its evaluation): training,
 generation with vLLM, quantization and the system measurements. Job files are in `jobs/`;
@@ -74,6 +74,7 @@ All experiments ran on rented GPUs (RunPod). The total cost was about $92; the s
 - `scripts/report/`: analysis tables, figures, LaTeX macros and tables, README table
 - `scripts/audit_numbers.py`: independent recomputation of the numbers in the paper
 - `scripts/publish.py`, `scripts/visibility.py`: model cards and the guarded Hugging Face upload
+- `scripts/upload_extras.py`: guarded upload of the raw outputs of the post-hoc analyses (dry run by default)
 - `scripts/pod/`, `scripts/runpod/`: pod supervisor, launcher and cost ledger
 - `configs/`, `jobs/`: run configurations and pod job files
 - `results/`: id lists of the subsets, analysis tables, system measurements, cost ledger
@@ -100,8 +101,22 @@ additions are labelled post-hoc in [`docs/deviations.md`](docs/deviations.md).
 
 All repositories are under [huggingface.co/Bartu0nder](https://huggingface.co/Bartu0nder):
 
-- dataset [`longcot-noise-floor-generations`](https://huggingface.co/datasets/Bartu0nder/longcot-noise-floor-generations):
-  every generation, training log and system measurement, with checksums
+- dataset [`longcot-noise-floor-generations`](https://huggingface.co/datasets/Bartu0nder/longcot-noise-floor-generations).
+  Its layout is that of the `results/` folder, so `make reproduce-analysis` (which downloads it
+  into `results/`) puts every file where the report and the audit look for it:
+  - `runs/`: graded generations, run records and training logs of every run; the raw token ids
+    of the runs that were continued to the 32k limit are added here
+  - `system/`: the system measurements
+  - `extra/`: raw outputs of the post-hoc analyses (the short-solution control and its matched
+    long arm, the 32k continuation, the responses read for the hand check)
+  - checksums: `results/extras-manifest.csv` in this repository lists `system/` and `extra/`
+    (and the added token ids) with sizes and sha256; `scripts/upload_extras.py` checks it
+    (dry run by default)
+  - what they rebuild: `extra/short*`, `extra/longmatch*` and `extra/short-control.*` the
+    short-solution control table; `extra/extend` with the added token ids the 32k continuation
+    table and its audit; `system/` the system tables
+  - without the files under `extra/`, the audit skips those steps, counts them and prints
+    "raw data not in repo"
 - models `longcot-qwen2.5-0.5b-{full,lora}-d{1,2,3}-t{1,2}`, the repeats
   `longcot-qwen2.5-0.5b-{full,lora}-d1-t1-repeat`, and `longcot-qwen2.5-1.5b-lora-d1-t1`
   (`d` is the data subset, `t` the training seed). They are research outputs, not intended
@@ -115,3 +130,15 @@ See [CITATION.cff](CITATION.cff).
 
 The code is MIT, see [LICENSE](LICENSE). The models and the generated dataset are
 Apache-2.0, as stated on their Hugging Face cards.
+
+Upstream licenses, checked on the official pages: Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct
+(`license: apache-2.0`, copyright 2024 Alibaba Cloud), `open-r1/OpenR1-Math-220k`
+(`license: apache-2.0`; its card says the problems come from NuminaMath 1.5 and the traces were
+produced by DeepSeek-R1), `AI-MO/NuminaMath-1.5` (`license: apache-2.0`, no license per
+source given) and DeepSeek-R1 (`license: mit` on its model card; the LICENSE file is the MIT
+License, Copyright (c) 2023 DeepSeek; the card says the series allows derivative works, including
+distillation for training other LLMs). The OpenR1 card itself states no license for
+DeepSeek-R1; the license above is from the DeepSeek page and file. The model and dataset cards name the base model, say that the models are modified versions of it,
+and name these sources; Apache-2.0 asks for a copy of the license and for notices of changes,
+which the cards give as a link and a sentence, and the Qwen2.5 card invites a citation of its
+technical report.

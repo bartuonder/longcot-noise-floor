@@ -12,7 +12,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.jobs import Job
+from scripts.jobs import WATCHDOG_FACTOR, Job
 from scripts.runpod.api import RunPod
 from scripts.runpod.launch import LEDGER, pod_spec, retried, ssh_command, wait_for_ssh
 from scripts.runpod.ledger import Entry, Ledger, utc_now
@@ -34,7 +34,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         run_id="watchdog-test",
         purpose="verify the automatic pod stop",
         gpu_type=args.gpu_type,
-        estimated_hours=hours / 1.25,
+        estimated_hours=hours / WATCHDOG_FACTOR,
         stages=[],
         persistent_gb=10,
     )

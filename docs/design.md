@@ -15,7 +15,7 @@
 - **Results leave the pod before the pod does.** Outputs and the newest checkpoint
   go to a private Hugging Face repository and are compared with the server's
   checksums; only then does the pod delete itself. A timer in the start command
-  fires after 1.25 times the approved hours: it deletes a verified pod and stops
+  fires after 1.6 times the approved hours: it deletes a verified pod and stops
   (keeping the volume disk) an unverified one. The home machine downloads from the
   repository.
 - **Packing and micro-batch size** (A40, `results/system/throughput.csv`): packing is

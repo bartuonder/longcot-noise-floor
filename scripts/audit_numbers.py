@@ -10,6 +10,12 @@ more resamples, so they agree within resampling noise, not exactly.
 
 Not recomputed: grading itself (the stored `grade` of each response is used), the REML
 variance components, and teacher-forced NLL (copied from the GPU measurement).
+
+The post-hoc controls read `results/extra` (raw outputs that are not released): the
+short-solution control is recomputed from the generations, training logs and data files, and
+the counts of the 32k continuation from the continuation files; both are skipped, with a
+note, when that folder is missing. The accuracy of the 32k continuation needs grading and is
+not recomputed.
 """
 
 import argparse
@@ -25,6 +31,7 @@ import numpy as np
 from scipy import stats as sps
 
 SEED, RESAMPLES = 20261209, 20_000
+ABSTRACT_WORDS = 200
 BENCHMARKS = ("math500", "amc23", "aime24")
 # Layers, key-value heads and head size of the two models, from their published configs.
 KV_BYTES = {"0.5B": 2 * 24 * 2 * 64 * 2, "1.5B": 2 * 28 * 2 * 128 * 2}
@@ -43,6 +50,13 @@ class Result:
 
 
 RESULTS: list[Result] = []
+SKIPPED: list[str] = []
+
+
+def skip(what: str, why: str) -> None:
+    """Record a check that cannot run here, and say so; a missing raw file is not a failure."""
+    SKIPPED.append(what)
+    print(f"audit: SKIPPED {what}: {why}")
 
 
 def check(name: str, paper: float, mine: float, tolerance: float = 0.051) -> None:
@@ -58,7 +72,9 @@ def number(text: str) -> float:
 
 
 def numbers(text: str) -> list[float]:
-    return [float(x.replace(",", "")) for x in re.findall(r"[-+]?\d[\d,]*\.?\d*", text)]
+    return [
+        float(x.replace(",", "")) for x in re.findall(r"[-+]?\d[\d,]*\.?\d*", text.replace("$", ""))
+    ]
 
 
 # ---------------------------------------------------------------------------- loading
@@ -74,6 +90,8 @@ class Evaluation:
     tokens_per_correct: float
     outcomes: dict[str, float]  # shares of the four ways a response can end
     budget: dict[int, float]  # accuracy counting only responses finished within a budget
+    finished_n: np.ndarray  # per question: finished samples
+    finished_c: np.ndarray  # per question: finished samples graded correct
 
     @property
     def accuracy(self) -> float:
@@ -125,6 +143,8 @@ def load_evaluation(path: Path, loops: bool = True) -> Evaluation:
         sum(r["num_tokens"] for r in rows) / total_correct if total_correct else float("inf"),
         outcomes,
         budget,
+        column(stopped) * len(per_question[names[0]]),
+        column(lambda r: stopped(r) and correct(r)) * len(per_question[names[0]]),
     )
 
 
@@ -253,6 +273,16 @@ def audit_models(study: Study, paper: Path) -> dict[str, Evaluation]:
         check(f"table_runs {model} tokens", number(row[4]), mine.tokens.mean(), 0.51)
         check(f"table_runs {model} unfinished", number(row[5]), 100 * mine.unfinished.mean())
         check(f"table_runs {model} loop", number(row[6]), 100 * mine.loop)
+    # The seed-0 evaluation of the base model is also in the control table: same printed rate.
+    control = paper / "table_control.tex"
+    if control.exists():
+        arm = {row[0]: row for row in table_rows(control)}
+        check(
+            "cut off share of the base model, control table against runs table",
+            number(arm["Base model, seed-0 evaluation"][4]),
+            number(next(r for r in table_rows(paper / "table_runs.tex") if r[0] == "base-0.5b")[5]),
+            0,
+        )
     for row in table_rows(paper / "table_benchmarks.tex"):
         scores = [100 * study.get(row[0], 0, b).accuracy for b in BENCHMARKS]
         for cell, value, bench in zip(row[1:4], scores, BENCHMARKS, strict=True):
@@ -284,6 +314,18 @@ def audit_effects(study: Study, models: dict[str, Evaluation], values: dict, pap
     matched = [lora[m.replace("full", "lora")] - d for m, d in full.items()]
     for suffix, value in zip(("", "Low", "High"), t_interval(matched), strict=True):
         check(f"LoraMinusFull{suffix}", number(values[f"LoraMinusFull{suffix}"]), value)
+    # RQ3: the interval stays inside minus and plus the smallest effect of interest (2 points).
+    _, low_matched, high_matched = t_interval(matched)
+    check("LoraMinusFull upper limit below the smallest effect", 1, float(high_matched < 2), 0)
+    check(
+        "LoraMinusFull lower limit above minus the smallest effect", 1, float(low_matched > -2), 0
+    )
+    check(
+        "AdapterExclusion names an excluded advantage",
+        1,
+        float("advantage" in values["AdapterExclusion"]),
+        0,
+    )
     mean, low, high = paired(models["lora-1.5b-d1-t1"].correct, study.get("base-1.5b").correct)
     for suffix, value in zip(("", "Low", "High"), (mean, low, high), strict=True):
         check(f"DeltaLarge{suffix}", number(values[f"DeltaLarge{suffix}"]), 100 * value, 0.15)
@@ -583,6 +625,19 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
     check("SanityHigh", number(values["SanityHigh"]), high, 0)
     seeds = [study.get("base-0.5b", s).accuracy for s in range(4)]
     check("BaseSeedMean", number(values["BaseSeedMean"]), 100 * np.mean(seeds))
+    check("BaseSeedGap", number(values["BaseSeedGap"]), 100 * (np.mean(seeds) - seeds[0]))
+    # The reference evaluation (seed 0) is the only one that every trained model has.
+    only_seed_zero = all(
+        (m, 1, "math500") not in study.paths
+        for m in {k[0] for k in study.paths}
+        if m not in ("base-0.5b", "full-d1-t1")
+    )
+    check(
+        "evaluations with a second seed exist only for the two noise models",
+        1,
+        float(only_seed_zero),
+        0,
+    )
     check(
         "BaseRecheckAccuracy",
         number(values["BaseRecheckAccuracy"]),
@@ -772,6 +827,8 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
                         )
     check("QuantLongFloorLow", number(values["QuantLongFloorLow"]), min(floor))
     check("QuantLongFloorHigh", number(values["QuantLongFloorHigh"]), max(floor))
+    # The text calls the longest tercile a floor ("few points to lose"); the data must agree.
+    check("longest tercile of every bf16 model is below 15%", 1, float(max(floor) < 15), 0)
     for model, title in titles.items():
         gap = deltas[model, "fp8kvcal"] - deltas[model, "fp8kv"]
         check(f"KvCalMinusKv{title}", number(values[f"KvCalMinusKv{title}"]), gap)
@@ -811,6 +868,176 @@ def audit_detail(study: Study, models: dict[str, Evaluation], repo: Path, values
     audit_kernel_and_cost(study, repo, values)
 
 
+def audit_extra(study: Study, models: dict[str, Evaluation], repo: Path, values: dict) -> None:
+    """Post-hoc analyses added in v1.1: finished-only accuracy."""
+    base = models["base-0.5b"]
+    samples = 4
+    shares, accuracies = {}, {}
+    differences = {}
+    for method in ("full", "lora"):
+        per_run, shares[method], accuracies[method] = [], [], []
+        for run in runs_of(models, method).values():
+            both = (run.finished_n > 0) & (base.finished_n > 0)
+            gap = np.zeros(len(both))
+            gap[both] = (
+                run.finished_c[both] / run.finished_n[both]
+                - base.finished_c[both] / base.finished_n[both]
+            )
+            per_run.append((gap, both.astype(float)))
+            shares[method].append(run.finished_n.sum() / (len(both) * samples))
+            accuracies[method].append(run.finished_c.sum() / run.finished_n.sum())
+        idx = draws(len(base.finished_n), SEED + 3)
+        resampled = np.mean([g[idx].sum(axis=1) / v[idx].sum(axis=1) for g, v in per_run], axis=0)
+        point = float(np.mean([g.sum() / v.sum() for g, v in per_run]))
+        low, high = interval(point, resampled)
+        differences[method] = (point, low, high, float(np.mean([v.sum() for _, v in per_run])))
+    check(
+        "FinAccBase",
+        number(values["FinAccBase"]),
+        100 * base.finished_c.sum() / base.finished_n.sum(),
+    )
+    check(
+        "FinShareBase",
+        number(values["FinShareBase"]),
+        100 * base.finished_n.sum() / (len(base.finished_n) * samples),
+    )
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        check(f"FinAcc{title}", number(values[f"FinAcc{title}"]), 100 * np.mean(accuracies[method]))
+        check(f"FinShare{title}", number(values[f"FinShare{title}"]), 100 * np.mean(shares[method]))
+        point, low, high, questions = differences[method]
+        check(f"FinDiff{title}", number(values[f"FinDiff{title}"]), 100 * point)
+        check(f"FinDiff{title}Low", number(values[f"FinDiff{title}Low"]), 100 * low, 0.25)
+        check(f"FinDiff{title}High", number(values[f"FinDiff{title}High"]), 100 * high, 0.25)
+        check(f"FinQuestions{title}", number(values[f"FinQuestions{title}"]), questions, 0.51)
+        # The text says that accuracy also fell among finished responses.
+        check(f"FinDiff{title} is below zero (interval)", 1, float(high < 0), 0)
+
+
+def audit_noise_sources(study: Study, models: dict[str, Evaluation], values: dict) -> None:
+    """Provenance of the measured noise, and the RQ2 ratio with the trained model's noise."""
+    analytic, _ = noise(study, models)
+    for title, model in (("Base", "base-0.5b"), ("Trained", "full-d1-t1")):
+        seeds = [s for s in range(4) if (model, s, "math500") in study.paths]
+        accuracies = np.array([study.get(model, s).accuracy for s in seeds])
+        pods = set()
+        for seed in seeds:
+            meta = study.paths[(model, seed, "math500")].parent / "meta.json"
+            pods.add(json.loads(meta.read_text(encoding="utf-8"))["hardware"]["pod_id"])
+        check(f"Noise{title}Evals", number(values[f"Noise{title}Evals"]), len(seeds), 0)
+        check(f"Noise{title}Df", number(values[f"Noise{title}Df"]), len(seeds) - 1, 0)
+        check(f"Noise{title}Pods", number(values[f"Noise{title}Pods"]), len(pods), 0)
+        check(f"Noise{title}Sd", number(values[f"Noise{title}Sd"]), 100 * accuracies.std(ddof=1))
+        # Every evaluation of a model used another sampling seed.
+        check(f"{title} evaluations use distinct seeds", len(seeds), len(set(seeds)), 0)
+    check("NoisePooledDf", number(values["NoisePooledDf"]), 6, 0)
+    for method, title in (("full", "Full"), ("lora", "Lora")):
+        accuracies = [e.accuracy for e in runs_of(models, method).values()]
+        # The trained model's own noise (0.3 points) is below the analytic one, which is then used.
+        ratio = np.std(accuracies, ddof=1) / analytic[method]
+        check(
+            f"NoiseTrainedRatio{title}", number(values[f"NoiseTrainedRatio{title}"]), ratio, 0.006
+        )
+        df = len(accuracies) - 1
+        low = ratio / np.sqrt(sps.chi2.ppf(0.975, df) / df)
+        high = ratio / np.sqrt(sps.chi2.ppf(0.025, df) / df)
+        check(
+            f"NoiseTrainedRatio{title}Low",
+            number(values[f"NoiseTrainedRatio{title}Low"]),
+            low,
+            0.006,
+        )
+        check(
+            f"NoiseTrainedRatio{title}High",
+            number(values[f"NoiseTrainedRatio{title}High"]),
+            high,
+            0.006,
+        )
+    check(
+        "NoiseLeastPooled",
+        number(values["NoiseLeastPooled"]),
+        np.sqrt(sps.f.ppf(0.975, 5, 6)),
+        0.051,
+    )
+    check(
+        "NoiseLeastTrained",
+        number(values["NoiseLeastTrained"]),
+        np.sqrt(sps.chi2.ppf(0.975, 5) / 5),
+        0.051,
+    )
+
+
+def audit_relative_loss(study: Study, models: dict[str, Evaluation], values: dict) -> None:
+    """RQ6: relative loss of the LoRA runs of subset 1 / seed 1, and the paired gap."""
+    small_base, large_base = models["base-0.5b"].correct, study.get("base-1.5b").correct
+    small, large = models["lora-d1-t1"].correct, models["lora-1.5b-d1-t1"].correct
+    six = np.mean([e.correct for e in runs_of(models, "lora").values()], axis=0)
+    idx = draws(len(small), SEED + 5)
+
+    def ratio(trained: np.ndarray, base: np.ndarray) -> np.ndarray:
+        return trained[idx].mean(axis=1) / base[idx].mean(axis=1) - 1
+
+    for name, trained, base in (
+        ("RelLossSmall", small, small_base),
+        ("RelLossSix", six, small_base),
+        ("RelLossLarge", large, large_base),
+    ):
+        low, high = np.percentile(100 * ratio(trained, base), [2.5, 97.5])
+        check(name, number(values[name]), 100 * (trained.mean() / base.mean() - 1), 0.051)
+        check(f"{name}Low", number(values[f"{name}Low"]), low, 0.6)
+        check(f"{name}High", number(values[f"{name}High"]), high, 0.6)
+    gap = 100 * (ratio(large, large_base) - ratio(small, small_base))
+    point = 100 * ((large.mean() / large_base.mean()) - (small.mean() / small_base.mean()))
+    low, high = np.percentile(gap, [2.5, 97.5])
+    check("RelLossGap", number(values["RelLossGap"]), point, 0.051)
+    check("RelLossGapLow", number(values["RelLossGapLow"]), low, 0.8)
+    check("RelLossGapHigh", number(values["RelLossGapHigh"]), high, 0.8)
+    # The text says that the 1.5B model loses less in relative terms: the interval must agree.
+    check("RelLossGap interval above zero", 1, float(low > 0), 0)
+
+
+def audit_luo(study: Study, models: dict[str, Evaluation], values: dict, repo: Path) -> None:
+    """Numbers of Luo et al. as quoted, and our mean over the three benchmarks."""
+    text = (repo / "docs/verification.md").read_text(encoding="utf-8")
+    # The verification log quotes the sentence that states the two accuracies.
+    check("LuoBaseMean is quoted in the verification log", 1, float("from 14% to 11%" in text), 0)
+    check("LuoBaseMean", number(values["LuoBaseMean"]), 14, 0)
+    check("LuoMeanAtFull", number(values["LuoMeanAtFull"]), 11, 0)
+    check("LuoRelAtFull", number(values["LuoRelAtFull"]), 100 * (14 - 11) / 14, 0.5)
+    check("LuoUpTo", number(values["LuoUpTo"]), 75, 0)
+    check("LuoGemmaLeft", number(values["LuoGemmaLeft"]), 25, 0)
+    check(
+        "the abstract and Section 2.3 are quoted in the verification log",
+        1,
+        float("lose up to 75%" in text and "approximately 25% of its baseline" in text),
+        0,
+    )
+    for macro, ours in (
+        ("LuoEpochs", "Epochs"),
+        ("LuoBatchSize", "BatchSize"),
+        ("LuoRate", "FullRate"),
+    ):
+        # The text says that these settings are the same as ours.
+        check(f"{macro} equals our setting", 1, float(values[macro] == values[ours]), 0)
+
+    def three(model: str) -> float:
+        return float(np.mean([study.get(model, 0, bench).accuracy for bench in BENCHMARKS]))
+
+    check("ThreeBase", number(values["ThreeBase"]), 100 * three("base-0.5b"))
+    for method in ("full", "lora"):
+        runs = list(runs_of(models, method))
+        mean = np.mean([three(m) for m in runs])
+        check(f"Three{method.title()}", number(values[f"Three{method.title()}"]), 100 * mean)
+        check(f"Three{method.title()} runs", len(runs), 6, 0)
+        math = 100 * np.mean([study.get(m, 0, "math500").accuracy for m in runs])
+        check(f"MathMean{method.title()}", number(values[f"MathMean{method.title()}"]), math)
+        name = method.title()
+        base_math = study.get("base-0.5b", 0, "math500").accuracy
+        rel_math = 100 * (1 - math / 100 / base_math)
+        check(f"LuoRelMath{name}", number(values[f"LuoRelMath{name}"]), rel_math, 0.5)
+        rel_three = 100 * (1 - mean / three("base-0.5b"))
+        check(f"LuoRelThree{name}", number(values[f"LuoRelThree{name}"]), rel_three, 0.5)
+
+
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
     """Liger timings and chunks, loss agreement, and the price behind the serving cost."""
     kernel = csv_rows(repo / "results/system/kernel.csv")
@@ -836,6 +1063,47 @@ def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
         check(f"LigerChunks{name}", number(values[f"LigerChunks{name}"]), -(-tokens // size), 0)
         if name == "Short":
             check("LigerChunkShort", number(values["LigerChunkShort"]), size, 0)
+
+    # The sentence that compares Liger with the naive loss, rebuilt from the raw rows.
+    def at(method: str, length: int, head: str, column: str) -> float:
+        return next(
+            float(r[column])
+            for r in kernel
+            if (r["method"], int(r["length"]), r["head_gradient"]) == (method, length, head)
+        )
+
+    for head, label in (("True", "trainable"), ("False", "frozen")):
+        faster = [
+            n
+            for n in lengths
+            if at("liger", n, head, "median_seconds") < at("naive", n, head, "median_seconds")
+        ]
+        lighter = [
+            n
+            for n in lengths
+            if at("liger", n, head, "extra_memory_gib") < at("naive", n, head, "extra_memory_gib")
+        ]
+        sentence = values["LigerVersusNaive"]
+        part = sentence.split("; ")[0 if head == "True" else 1]
+        check(
+            f"LigerVersusNaive {label} head names the faster lengths",
+            1,
+            float(
+                ("never faster than the naive loss" in part) == (not faster)
+                and all(
+                    (f"{n:,}" in part) == (n in faster)
+                    for n in lengths
+                    if 0 < len(faster) < len(lengths)
+                )
+            ),
+            0,
+        )
+        check(
+            f"LigerVersusNaive {label} head memory",
+            1,
+            float(("less extra memory at every length" in part) == (len(lighter) == len(lengths))),
+            0,
+        )
     for length in lengths:
         for head in ("True", "False"):
             losses = [
@@ -1022,12 +1290,506 @@ def audit_data(root: Path, values: dict) -> None:
         check(macro, number(values[macro]), len(ids) - 1, 0)
 
 
+# ---------------------------------------------------------------------------- post-hoc controls
+
+RUN_SD = 0.008  # run-to-run standard deviation fixed in the deviations, in accuracy
+SMALLEST_EFFECT = 0.02
+
+
+def jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def difference_interval(
+    first: np.ndarray, second: np.ndarray, runs: Sequence[int], base_se: float = 0.0
+) -> tuple[float, float, float]:
+    """Mean difference and the interval of the rule fixed beforehand."""
+    diff = first - second
+    resampled = diff[draws(len(diff), SEED + 5)].mean(axis=1)
+    se = float(
+        np.sqrt(resampled.std(ddof=1) ** 2 + RUN_SD**2 * sum(1 / n for n in runs) + base_se**2)
+    )
+    return float(diff.mean()), float(diff.mean() - 1.96 * se), float(diff.mean() + 1.96 * se)
+
+
+def curve_numbers(folder: Path) -> tuple[float, float, int, float]:
+    """Mean training loss of the last 100 steps, the lowest validation loss, its step, the last."""
+    losses = [float(r["loss"]) for r in csv_rows(folder / "metrics.csv")]
+    validation = {int(r["step"]): float(r["loss"]) for r in csv_rows(folder / "validation.csv")}
+    best = min(validation, key=lambda step: validation[step])
+    return float(np.mean(losses[-100:])), validation[best], best, validation[max(validation)]
+
+
+def audit_control(study: Study, repo: Path, values: dict) -> None:
+    """The short-solution control: arms, differences, decision rule, losses and data shares.
+
+    Needs the raw outputs under `results/extra`, which are not released; without them the
+    committed values stay unchecked.
+    """
+    extra, paper = repo / "results/extra", repo / "paper/generated"
+    short_job = extra / "short/short-full-d1/generations"
+    long_file = extra / "longmatch/generations/full-longmatch-d1-t1/math500.jsonl"
+    lora_job = extra / "short/short-lora-d1/generations"
+    if not (short_job.exists() and long_file.exists() and lora_job.exists()):
+        skip("short-solution control", "raw data not in repo (results/extra/short, longmatch)")
+        return
+    short = [
+        load_evaluation(short_job / f"full-short-d1-t{k}/math500.jsonl", False) for k in (1, 2)
+    ]
+    lora_short = [
+        load_evaluation(lora_job / f"lora-short-d1-t{k}/math500.jsonl", False) for k in (1, 2)
+    ]
+    longmatch = load_evaluation(long_file, False)
+    original = study.get("full-d1-t1")
+    lora_long = [study.get(f"lora-d1-t{k}") for k in (1, 2)]
+    base = [study.get("base-0.5b", seed) for seed in (0, 1, 2, 3)]
+    mean = lambda evaluations: np.mean([e.correct for e in evaluations], axis=0)  # noqa: E731
+    base_four = mean(base)
+    base_se = float(np.std([e.accuracy for e in base], ddof=1) / np.sqrt(len(base)))
+    comparisons = {
+        "CtlBaseDiff": difference_interval(mean(short), base_four, [2], base_se),
+        "CtlBaseSeedDiff": difference_interval(mean(short), base[0].correct, [2]),
+        "CtlLongDiff": difference_interval(mean(short), longmatch.correct, [2, 1]),
+        "CtlMixDiff": difference_interval(longmatch.correct, original.correct, [1, 1]),
+        "CtlLoraDiff": difference_interval(mean(lora_short), mean(lora_long), [2, 2]),
+    }
+    for name, (point, low, high) in comparisons.items():
+        check(name, number(values[name]), 100 * point)
+        check(f"{name}Low", number(values[f"{name}Low"]), 100 * low, 0.2)
+        check(f"{name}High", number(values[f"{name}High"]), 100 * high, 0.2)
+    (_, _, base_high), (_, long_low, long_high), (_, mix_low, mix_high) = (
+        comparisons["CtlBaseDiff"],
+        comparisons["CtlLongDiff"],
+        comparisons["CtlMixDiff"],
+    )
+    base_low = comparisons["CtlBaseDiff"][1]
+    outcome = (
+        "mixed"
+        if base_high < -SMALLEST_EFFECT and long_low > SMALLEST_EFFECT
+        else "traces_and_style"
+        if long_low > SMALLEST_EFFECT and base_low > -SMALLEST_EFFECT
+        else "general_sft"
+        if base_high < -SMALLEST_EFFECT and long_high < SMALLEST_EFFECT
+        else "undecided"
+    )
+    check(
+        "CtlDecision (the rule applied again)",
+        1,
+        float(values["CtlDecision"] == outcome.replace("_", r"\_")),
+        0,
+    )
+    influential = mix_low < -SMALLEST_EFFECT or mix_high > SMALLEST_EFFECT
+    check(
+        "CtlMixVerdict",
+        1,
+        float(values["CtlMixVerdict"] == ("influential" if influential else "not influential")),
+        0,
+    )
+
+    for macro, found in (
+        ("CtlAccShort", np.mean([e.accuracy for e in short])),
+        ("CtlAccLongmatch", longmatch.accuracy),
+        ("CtlAccOriginal", original.accuracy),
+        ("CtlAccBaseSeed", base[0].accuracy),
+        ("CtlAccBaseFour", np.mean([e.accuracy for e in base])),
+        ("CtlLoraShortAcc", np.mean([e.accuracy for e in lora_short])),
+        ("CtlLoraLongAcc", np.mean([e.accuracy for e in lora_long])),
+    ):
+        check(macro, number(values[macro]), 100 * found)
+    for macro, found in (
+        ("CtlTokensShort", np.mean([e.tokens.mean() for e in short])),
+        ("CtlTokensLongmatch", longmatch.tokens.mean()),
+        ("CtlTokensOriginal", original.tokens.mean()),
+    ):
+        check(macro, number(values[macro]), found, 0.51)
+
+    arms = {
+        "Base model, seed-0 evaluation": [base[0]],
+        "Base model, four evaluations": base,
+        "Full, short solutions (seeds 1, 2)": short,
+        "Full, long traces, same problems (seed 1)": [longmatch],
+        "Full, long traces, subset 1 (seed 1)": [original],
+        "LoRA, short solutions (seeds 1, 2)": lora_short,
+        "LoRA, long traces, subset 1 (seeds 1, 2)": lora_long,
+    }
+    for row in table_rows(paper / "table_control.tex"):
+        group = arms[row[0]]
+        label = row[0]
+        finished = sum(e.finished_n.sum() for e in group)
+        total = sum(len(e.finished_n) * 4 for e in group)
+        check(f"control table runs {label}", float(row[1]), len(group), 0)
+        check(
+            f"control table accuracy {label}",
+            float(row[2]),
+            100 * np.mean([e.accuracy for e in group]),
+        )
+        check(
+            f"control table finished {label}",
+            float(row[3]),
+            100 * sum(e.finished_c.sum() for e in group) / finished,
+        )
+        check(f"control table cut off {label}", float(row[4]), 100 * (1 - finished / total))
+        check(
+            f"control table tokens {label}",
+            number(row[5]),
+            float(np.mean([e.tokens.mean() for e in group])),
+            0.51,
+        )
+
+    short_curves = [curve_numbers(extra / "short/short-full-d1" / f"train-t{k}") for k in (1, 2)]
+    long_curve = curve_numbers(extra / "longmatch/train")
+    original_curves = [curve_numbers(repo / f"results/runs/full-d1-t{k}/train") for k in (1, 2)]
+    check(
+        "CtlTrainShort",
+        number(values["CtlTrainShort"]),
+        np.mean([c[0] for c in short_curves]),
+        0.0051,
+    )
+    check("CtlTrainLongmatch", number(values["CtlTrainLongmatch"]), long_curve[0], 0.00051)
+    check(
+        "CtlTrainOriginal",
+        number(values["CtlTrainOriginal"]),
+        np.mean([c[0] for c in original_curves]),
+        0.00051,
+    )
+    check(
+        "CtlValMinShort",
+        number(values["CtlValMinShort"]),
+        np.mean([c[1] for c in short_curves]),
+        0.0051,
+    )
+    check(
+        "CtlValMinStepShort",
+        number(values["CtlValMinStepShort"]),
+        np.mean([c[2] for c in short_curves]),
+        0,
+    )
+    check(
+        "CtlValEndShort",
+        number(values["CtlValEndShort"]),
+        np.mean([c[3] for c in short_curves]),
+        0.0051,
+    )
+    check("CtlValMinLongmatch", number(values["CtlValMinLongmatch"]), long_curve[1], 0.0051)
+    check("CtlValEndLongmatch", number(values["CtlValEndLongmatch"]), long_curve[3], 0.0051)
+
+    ids = csv_rows(extra / "short-data.ids.csv")
+    check("CtlKept", number(values["CtlKept"]), sum(r["origin"] == "d1" for r in ids), 0)
+    check("CtlAdded", number(values["CtlAdded"]), sum(r["origin"] == "added" for r in ids), 0)
+    try:
+        import pyarrow.parquet as pq
+    except ImportError:
+        skip("source shares of the short set", "pyarrow missing")
+        return
+    for macro, name in (("CtlShareCnkShort", "short_subset1"), ("CtlShareCnkOriginal", "subset1")):
+        sources = pq.read_table(repo / f"data/processed/{name}.parquet", columns=["source"])
+        sources = sources.column("source").to_pylist()
+        check(macro, number(values[macro]), 100 * sources.count("cn_k12") / len(sources), 0.51)
+
+
+MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
+MODEL_REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"  # as in `eval.extended`
+EXTENSION_RUNS = (
+    "base-0.5b",
+    *(f"{m}-d{d}-t{t}" for m in ("full", "lora") for d in (1, 2, 3) for t in (1, 2)),
+)
+
+
+def question_mean(grades: dict) -> float:
+    """Accuracy of one evaluation: the mean over questions of the mean over their samples."""
+    per_question: dict[str, list[bool]] = {}
+    for (question, _), grade in grades.items():
+        per_question.setdefault(question, []).append(grade == "correct")
+    return float(np.mean([np.mean(v) for v in per_question.values()]))
+
+
+def audit_extension(repo: Path, values: dict) -> dict:
+    """The 32k continuation, from the raw files: counts, accuracy at both lengths and the responses.
+
+    The continuation is joined with the stored response, decoded and graded again here with
+    the grader of the study (the grader itself is not independent). Returns the finished
+    responses by (run, question, sample) for the hand check; empty when the raw outputs are
+    missing.
+    """
+    folder = repo / "results/extra/extend/all"
+    if not folder.exists():
+        skip("32k continuation", "raw data not in repo (results/extra/extend/all)")
+        return {}
+    try:
+        from transformers import AutoTokenizer
+
+        from eval import extend
+        from eval.benchmarks import load_questions
+        from eval.metrics import has_loop
+        from eval.runner import grade_rows
+        from eval.verifier import extract_answer
+    except ImportError:
+        skip("32k continuation", "transformers missing")
+        return {}
+    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=MODEL_REVISION)
+    gold = {q.id: q.answer for q in load_questions("math500")}
+    check("ExtLimit", number(values["ExtLimit"]), extend.TOTAL_LIMIT, 0)
+    finished_responses: dict[tuple[str, str, int], dict] = {}
+    per_run: dict[str, dict] = {}
+    for run in EXTENSION_RUNS:
+        base = repo / "results/runs" / ("base-eval" if run == "base-0.5b" else run)
+        raw = {
+            (r["question_id"], r["sample_index"]): r
+            for r in jsonl(base / f"generations/{run}/math500.raw.jsonl")
+        }
+        graded_before = {
+            (r["question_id"], r["sample_index"]): r["grade"]
+            for r in jsonl(base / f"generations/{run}/math500.jsonl")
+        }
+        extension = {
+            (e["question_id"], e["sample_index"]): e
+            for e in jsonl(folder / run / "math500.extend.jsonl")
+        }
+        expected = {
+            key
+            for key, r in raw.items()
+            if r["finish_reason"] == "length" and not has_loop(r["token_ids"])
+        }
+        check(
+            f"32k {run}: continued responses are those cut off and not looping",
+            len(extension),
+            len(expected),
+            0,
+        )
+        assert set(extension) == expected, (
+            f"{run}: the continued responses differ from those cut off"
+        )
+        rows = []
+        for key, e in extension.items():
+            ids = [*raw[key]["token_ids"], *e["new_token_ids"]]
+            rows.append(
+                {
+                    "question_id": key[0],
+                    "sample_index": key[1],
+                    "text": tokenizer.decode(ids, skip_special_tokens=True),
+                    "ids": ids,
+                    "finish_reason": e["finish_reason"],
+                    "join": len(tokenizer.decode(raw[key]["token_ids"], skip_special_tokens=True)),
+                }
+            )
+        after = {
+            (r["question_id"], r["sample_index"]): r for r in grade_rows(rows, gold, workers=3)
+        }
+        found = dict.fromkeys(
+            ("continued", "finished", "looping", "unfinished", "correct", "gained", "lost"), 0
+        )
+        correct32 = dict(graded_before)
+        for key, r in after.items():
+            found["continued"] += 1
+            if r["finish_reason"] == "stop":
+                found["finished"] += 1
+                found["correct"] += r["grade"] == "correct"
+                finished_responses[(run, *key)] = {
+                    "text": r["text"],
+                    "join": r["join"],
+                    "grade": r["grade"],
+                    "before": graded_before[key],
+                    "answer": extract_answer(r["text"]),
+                }
+            elif has_loop(r["ids"]):
+                found["looping"] += 1
+            else:
+                found["unfinished"] += 1
+            was, now = graded_before[key] == "correct", r["grade"] == "correct"
+            found["gained"] += now and not was
+            found["lost"] += was and not now
+            correct32[key] = r["grade"]
+        found["diff"] = 100 * (question_mean(correct32) - question_mean(graded_before))
+        per_run[run] = found
+    totals = {
+        "Base": [per_run["base-0.5b"]],
+        "Full": [v for k, v in per_run.items() if k.startswith("full-")],
+        "Lora": [v for k, v in per_run.items() if k.startswith("lora-")],
+    }
+    for method, group in totals.items():
+        for name, key in (
+            ("Runs", None),
+            ("Continued", "continued"),
+            ("Finished", "finished"),
+            ("Looping", "looping"),
+            ("Unfinished", "unfinished"),
+        ):
+            mine = len(group) if key is None else sum(g[key] for g in group)
+            check(f"Ext{method}{name}", number(values[f"Ext{method}{name}"]), mine, 0)
+        diffs = [g["diff"] for g in group]
+        check(f"Ext{method}Diff", number(values[f"Ext{method}Diff"]), np.mean(diffs), 0.0051)
+        check(f"Ext{method}DiffMin", number(values[f"Ext{method}DiffMin"]), min(diffs), 0.0051)
+        check(f"Ext{method}DiffMax", number(values[f"Ext{method}DiffMax"]), max(diffs), 0.0051)
+    for name, key in (
+        ("Continued", "continued"),
+        ("Finished", "finished"),
+        ("Correct", "correct"),
+        ("Gained", "gained"),
+        ("Lost", "lost"),
+    ):
+        check(
+            f"ExtAll{name}",
+            number(values[f"ExtAll{name}"]),
+            sum(g[key] for g in per_run.values()),
+            0,
+        )
+    check("ExtRunsDone", number(values["ExtRunsDone"]), len(per_run), 0)
+    # The text says that a further doubling of the budget adds less than the step from 8k to 16k.
+    for method, gain in (("Full", "BudgetGainFull"), ("Lora", "BudgetGainLora")):
+        check(
+            f"32k gain of {method} is below the gain from 8k to 16k",
+            1,
+            float(number(values[f"Ext{method}Diff"]) < number(values[gain])),
+            0,
+        )
+    return finished_responses
+
+
+def audit_hand_check(repo: Path, values: dict, finished: dict) -> None:
+    """The mechanical columns of the hand check, recomputed from the responses, and its counts."""
+    path = repo / "results/analysis/audit_continuation.csv"
+    if not finished or not path.exists():
+        skip(
+            "hand check of the 32k grading",
+            "needs the 32k continuation files (raw data not in repo)",
+        )
+        return
+    from eval.benchmarks import load_questions
+    from eval.verifier import grade
+
+    gold = {q.id: q.answer for q in load_questions("math500")}
+    rows = csv_rows(path)
+    flipped = 0
+    for row in rows:
+        key = (row["run_id"], row["question_id"], int(row["sample_index"]))
+        found = finished[key]
+        name = f"hand check {key[0]} {key[1]} {key[2]}"
+        check(f"{name}: graded", 1, float(found["grade"] == row["graded"]), 0)
+        check(f"{name}: gold", 1, float(gold[key[1]] == row["gold"]), 0)
+        check(f"{name}: extracted", 1, float((found["answer"] or "") == row["extracted"]), 0)
+        in_continuation = (
+            found["answer"] is not None and found["text"].rfind("\\boxed") >= found["join"]
+        )
+        expected = "yes" if in_continuation else ("none" if found["answer"] is None else "no")
+        check(
+            f"{name}: answer in the continuation",
+            1,
+            float(expected == row["answer_in_continuation"]),
+            0,
+        )
+        if row["set"] == "correct":
+            swapped = (
+                grade(row["gold"], "-7919") == "wrong"
+                and grade(row["gold"], found["answer"]) == "correct"
+            )
+        else:
+            own = found["answer"] is None or grade(row["gold"], found["answer"]) == "wrong"
+            swapped = grade(row["gold"], row["gold"]) == "correct" and own
+        flipped += swapped
+        check(
+            f"{name}: swap flips the grade",
+            1,
+            float(swapped == (row["swap_flips_grade"] == "yes")),
+            0,
+        )
+    check("AuditSwapN", number(values["AuditSwapN"]), len(rows), 0)
+    check("AuditSwapFlipped", number(values["AuditSwapFlipped"]), flipped, 0)
+    right = [r for r in rows if r["set"] == "correct"]
+    seen = [r for r in rows if r["set"] == "finished"]
+    check("AuditCorrectN", number(values["AuditCorrectN"]), len(right), 0)
+    check("AuditFinishedN", number(values["AuditFinishedN"]), len(seen), 0)
+    check(
+        "AuditFromContinuation",
+        number(values["AuditFromContinuation"]),
+        sum(r["answer_in_continuation"] == "yes" for r in seen),
+        0,
+    )
+    check(
+        "AuditNoAnswer", number(values["AuditNoAnswer"]), sum(r["extracted"] == "" for r in seen), 0
+    )
+    check(
+        "AuditCorrectMatch",
+        number(values["AuditCorrectMatch"]),
+        sum(r["answer_equals_gold"] == "yes" for r in right),
+        0,
+    )
+    check(
+        "AuditCorrectConsistent",
+        number(values["AuditCorrectConsistent"]),
+        sum(r["derivation_consistent"] == "yes" for r in right),
+        0,
+    )
+    check(
+        "AuditCorrectFalsePositive",
+        number(values["AuditCorrectFalsePositive"]),
+        sum(r["answer_equals_gold"] == "no" for r in right),
+        0,
+    )
+
+
+def boxed_values(text: str) -> list[str]:
+    """Every complete `\\boxed{...}` of a text, without spaces (own brace matching)."""
+    found, at = [], 0
+    while (at := text.find("\\boxed{", at)) != -1:
+        start, depth, i = at + 7, 1, at + 7
+        while i < len(text) and depth:
+            if text[i] == "\\":
+                i += 2
+                continue
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        if depth == 0:
+            found.append("".join(text[start : i - 1].split()))
+        at = start
+    return found
+
+
+def audit_boxed(study: Study, values: dict) -> None:
+    """Correct responses of the main evaluation with several different boxed values at the end."""
+    runs = ["base-0.5b"] + [
+        f"{m}-d{d}-t{t}" for m in ("full", "lora") for d in (1, 2, 3) for t in (1, 2)
+    ]
+    correct, multi = [], []
+    for run in runs:
+        rows = [r for r in jsonl(study.paths[(run, 0, "math500")]) if r["grade"] == "correct"]
+        tails = [r["text"].rsplit("</think>", 1)[-1] for r in rows]
+        correct.append(len(rows))
+        multi.append(sum(len(set(boxed_values(t))) > 1 for t in tails))
+    check("AuditBoxedRuns", number(values["AuditBoxedRuns"]), len(runs), 0)
+    check("AuditBoxedCorrect", number(values["AuditBoxedCorrect"]), sum(correct), 0)
+    check("AuditBoxedMulti", number(values["AuditBoxedMulti"]), sum(multi), 0)
+    check(
+        "AuditBoxedShare", number(values["AuditBoxedShare"]), 100 * sum(multi) / sum(correct), 0.05
+    )
+    check("AuditBoxedMultiLow", number(values["AuditBoxedMultiLow"]), min(multi), 0)
+    check("AuditBoxedMultiHigh", number(values["AuditBoxedMultiHigh"]), max(multi), 0)
+
+
+def audit_paper_text(repo: Path, values: dict) -> None:
+    """The abstract has at most 200 words once its macros are filled in."""
+    source = (repo / "paper/main.tex").read_text(encoding="utf-8")
+    abstract = source.split(r"\begin{abstract}")[1].split(r"\end{abstract}")[0]
+    text = re.sub(r"\\([A-Za-z]+)\{\}", lambda m: values.get(m.group(1), m.group(0)), abstract)
+    text = re.sub(r"\\ref\{[^}]*\}", "5", text)
+    text = text.replace("~", " ").replace("$-$", "-").replace("\\%", "%").replace("\\_", "_")
+    text = text.replace("``", '"').replace("''", '"')
+    words = text.split()
+    check("abstract has at most 200 words", 1, float(len(words) <= ABSTRACT_WORDS), 0)
+    print(f"audit: abstract has {len(words)} words")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path("."))
     args = parser.parse_args(argv)
     repo = args.repo
     paper, runs = repo / "paper/generated", repo / "results/runs"
+    if not runs.exists():
+        print(
+            "audit: raw data not in repo: results/runs is missing. Fetch the generations "
+            "first (make reproduce-analysis); nothing was checked."
+        )
+        return 2
     values = macros(paper)
     study = Study(runs)
     audit_data(repo, values)
@@ -1039,10 +1801,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_variance(study, models, paper)
     audit_quantization(study, paper, values)
     audit_detail(study, models, repo, values)
+    audit_extra(study, models, repo, values)
+    audit_noise_sources(study, models, values)
+    audit_relative_loss(study, models, values)
+    audit_luo(study, models, values, repo)
+    audit_control(study, repo, values)
+    finished = audit_extension(repo, values)
+    audit_hand_check(repo, values, finished)
+    audit_boxed(study, values)
+    audit_paper_text(repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]
     print(f"{len(RESULTS)} numbers recomputed, {len(bad)} differ")
+    if SKIPPED:
+        print(
+            f"{len(SKIPPED)} checks skipped, raw data not in repo (results/extra): "
+            + "; ".join(SKIPPED)
+        )
     for r in bad:
         print(
             f"  DIFFERS {r.name}: paper {r.paper:g}, recomputed {r.mine:.4g} "

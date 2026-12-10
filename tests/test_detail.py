@@ -267,3 +267,166 @@ def test_minus_signs_in_text_cannot_end_a_line():
     )
     assert tex.tied_minus(r"\ensuremath{5\times 10^{-5}}") == r"\ensuremath{5\times 10^{-5}}"
     assert tex.tied_minus("Long $-$ short") == "Long $-$ short"
+
+
+def test_finished_macros_read_the_group_rows(tmp_path):
+    rows = [
+        {
+            "group": "base",
+            "run_id": "base-0.5b",
+            "finished_share": "0.95",
+            "finished_accuracy": "0.32",
+        },
+        {
+            "group": "full",
+            "run_id": "mean",
+            "finished_share": "0.7",
+            "finished_accuracy": "0.2",
+            "questions_paired": "481.5",
+            "difference": "-0.15",
+            "difference_low": "-0.17",
+            "difference_high": "-0.12",
+        },
+    ]
+    for r in rows:
+        for key in ("questions_paired", "difference", "difference_low", "difference_high"):
+            r.setdefault(key, "")
+    write(tmp_path / "finished.csv", rows)
+    made = detail.finished_accuracy(tmp_path)
+    assert made["FinAccBase"] == "32.0" and made["FinShareFull"] == "70.0"
+    assert made["FinDiffFull"] == "-15.0" and made["FinQuestionsFull"] == "482"
+
+
+def test_noise_source_macros(tmp_path):
+    write(
+        tmp_path / "noise_models.csv",
+        [
+            {
+                "model_id": "base-0.5b",
+                "evaluations": "4",
+                "pods": "2",
+                "df": "3",
+                "measured_sd": "0.016",
+            },
+            {
+                "model_id": "full-d1-t1",
+                "evaluations": "4",
+                "pods": "2",
+                "df": "3",
+                "measured_sd": "0.003",
+            },
+        ],
+    )
+    sensitivity = [
+        {
+            "source": s,
+            "method": m,
+            "noise_df": "6" if s == "pooled" else "",
+            "ratio": "1.286",
+            "ratio_low": "0.8",
+            "ratio_high": "3.15",
+            "least_detectable_ratio": "2.4469",
+        }
+        for s in ("pooled", "trained")
+        for m in ("full", "lora")
+    ]
+    write(tmp_path / "noise_sensitivity.csv", sensitivity)
+    made = detail.noise_sources(tmp_path)
+    assert made["NoiseBaseSd"] == "1.6" and made["NoiseTrainedSd"] == "0.3"
+    assert made["NoisePooledDf"] == "6" and made["NoiseLeastPooled"] == "2.4"
+    assert made["NoiseTrainedRatioFull"] == "1.29" and made["NoiseTrainedRatioLoraHigh"] == "3.15"
+
+
+def test_adapter_exclusion_names_what_the_interval_excludes(tmp_path):
+    def note(low: float, high: float) -> str:
+        rows = [
+            {"name": "lora_minus_full_low", "value": str(low)},
+            {"name": "lora_minus_full_high", "value": str(high)},
+        ]
+        write(tmp_path / "values.csv", rows)
+        return detail.adapter_exclusion(tmp_path)["AdapterExclusion"]
+
+    both = note(-0.017, 0.005)
+    assert "advantage of LoRA of that size is excluded" in both and "disadvantage" in both
+    wide = note(-0.05, 0.03)
+    assert "does not exclude an advantage" in wide and "disadvantage" not in wide
+
+
+def test_tables_of_intervals_say_they_are_not_corrected(tmp_path):
+    assert "not corrected for multiple comparisons" in detail.quantization_note(tmp_path)
+    assert "not corrected for multiple comparisons" in detail.terciles_note(tmp_path)
+
+
+def test_relative_loss_macros(tmp_path):
+    rows = [
+        {
+            "comparison": "0.5B LoRA subset 1 seed 1",
+            "relative_change": "-0.55",
+            "relative_low": "-0.61",
+            "relative_high": "-0.49",
+        },
+        {
+            "comparison": "0.5B LoRA six runs",
+            "relative_change": "-0.57",
+            "relative_low": "-0.61",
+            "relative_high": "-0.52",
+        },
+        {
+            "comparison": "1.5B LoRA subset 1 seed 1",
+            "relative_change": "-0.23",
+            "relative_low": "-0.27",
+            "relative_high": "-0.18",
+        },
+        {
+            "comparison": "1.5B minus 0.5B, LoRA subset 1 seed 1",
+            "relative_change": "0.32",
+            "relative_low": "0.25",
+            "relative_high": "0.39",
+        },
+    ]
+    write(tmp_path / "relative_loss.csv", rows)
+    made = detail.relative_loss(tmp_path)
+    assert made["RelLossSmall"] == "-55.0" and made["RelLossLargeLow"] == "-27.0"
+    assert made["RelLossGap"] == "+32.0"
+
+
+def test_liger_versus_naive_reads_speed_and_memory_from_the_rows():
+    def rows(liger_seconds: dict[int, float]) -> list[dict[str, str]]:
+        return [
+            {
+                "method": method,
+                "length": str(length),
+                "head_gradient": head,
+                "median_seconds": str(liger_seconds[length] if method == "liger" else 1.0),
+                "extra_memory_gib": "1" if method == "liger" else "2",
+            }
+            for method in ("naive", "liger")
+            for length in (1000, 2000)
+            for head in ("True", "False")
+        ]
+
+    text = system.liger_versus_naive(rows({1000: 2.0, 2000: 0.5}))
+    assert "is never faster" not in text.split("; ")[1]
+    assert "faster than the naive loss only at 2,000 tokens" in text
+    assert text.count("less extra memory at every length") == 2
+
+
+def test_luo_comparison_quotes_written_numbers_and_means_three_benchmarks(tmp_path):
+    rows = [
+        {"model_id": m, "eval_seed": "0", "benchmark": b, "accuracy": a}
+        for m, values in (
+            ("base-0.5b", (0.3, 0.1, 0.02)),
+            ("full-d1-t1", (0.15, 0.06, 0.0)),
+            ("full-d1-t1-repeat", (0.9, 0.9, 0.9)),
+        )
+        for b, a in zip(("math500", "amc23", "aime24"), map(str, values), strict=True)
+    ]
+    write(tmp_path / "summary.csv", rows)
+    made = detail.luo_comparison(tmp_path)
+    assert made["LuoBaseMean"] == "14" and made["LuoMeanAtFull"] == "11"
+    assert made["LuoEpochs"] == "4" and made["LuoRate"] == "\\ensuremath{5\\times 10^{-5}}"
+    assert made["ThreeBase"] == "14.0" and made["ThreeFull"] == "7.0"
+    assert made["MathMeanFull"] == "15.0"
+    assert made["LuoRelMathFull"] == "50" and made["LuoRelThreeFull"] == "50"
+    assert made["LuoRelAtFull"] == "21" and "LuoRelMathLora" not in made
+    assert made["LuoUpTo"] == "75" and made["LuoGemmaLeft"] == "25"

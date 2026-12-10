@@ -350,6 +350,10 @@ def analyze(root: Path, out: Path, *, partial: bool = False) -> list[dict[str, A
     if base:
         values["base_accuracy"] = float(base.evaluation.accuracy.mean())
         values["base_replicate_count"] = len(replicates[0])
+    if base and len(full) == len(lora) == len(CELLS):
+        from scripts.report import extra  # after this module is loaded: extra imports it
+
+        extra.write(study, out)
     write_csv(out / "budget.csv", budget_rows(study, trained))
     write_csv(out / "outcomes.csv", outcome_rows(study, trained))
     write_csv(out / "values.csv", [{"name": n, "value": v} for n, v in values.items()])

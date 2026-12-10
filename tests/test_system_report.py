@@ -20,6 +20,30 @@ def test_wide_markdown_tables_wrap_inside_the_text_width():
     assert only_short.count("X") == 1  # the last column wraps when all are short
 
 
+def test_negative_numbers_get_a_real_minus_sign_but_names_keep_their_hyphen():
+    body = r"base-0.5b & -15.9 & [-18.3, +0.9] & \$0.89 & 2026-12-07 & $x^{-1}$ & -2 \\"
+    made = tex.tied_minus(body)
+    assert made.count("$-$") == 3 and "base-0.5b" in made and "2026-12-07" in made
+    assert r"\$0.89" in made and "$x^{-1}$" in made
+    assert r"$-$15.9" in made and r"[$-$18.3" in made and r"& $-$2" in made
+
+
+def test_a_breaking_table_can_continue_on_the_next_page():
+    made = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]], breaking=True)
+    assert r"\begin{xltabular}{\linewidth}" in made and r"\end{xltabular}" in made
+    assert made.index(r"\midrule") < made.index(r"\endhead") < made.index("2026-12-07")
+    assert "tabularx}" not in made.replace("xltabular}", "")
+
+
+def test_a_breaking_table_does_not_take_a_table_number():
+    made = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]], breaking=True)
+    saved = made.index(r"\edef\tablenumberbefore{\arabic{table}}")
+    restored = made.index(r"\setcounter{table}{\tablenumberbefore}")
+    assert saved < made.index(r"\begin{xltabular}") < made.index(r"\end{xltabular}") < restored
+    plain = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]])
+    assert "tablenumberbefore" not in plain
+
+
 def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     body, note = system.system_table(SYSTEM / "quantization.csv", "quantization")
     assert r"\makecell[r]{Accuracy \\ (\%)}" in body and "tokens/s" in body
@@ -29,6 +53,7 @@ def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     # The pods are named in the note of the serving table, the price in this one.
     assert all(pod not in note for pod in {r["pod_id"] for r in rows})
     assert r"\$0.89 per hour" in note and "tab:system_quantization_serving" in note
+    assert note.endswith("use 8 samples per question, while the main results are avg@4.")
     _, serving_note = system.system_table(SYSTEM / "quantization.csv", "quantization_serving")
     assert all(pod in serving_note for pod in {r["pod_id"] for r in rows})
     assert "30.3" in body and "0.303" not in body  # accuracy is shown in percent

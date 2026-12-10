@@ -1,0 +1,50 @@
+run_id: extend-32k-rest-b
+purpose: 32,768-token continuation of unfinished MATH-500 responses, rest-b (post-hoc)
+gpu_type: NVIDIA A40
+estimated_hours: 1.6
+stages:
+- name: fetch-lora-d3-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - lora-d3-t1
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: export-lora-d3-t1
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - src.train.export
+  - --run
+  - '{volume}/inputs/lora-d3-t1/train'
+  - --out
+  - '{volume}/served/lora-d3-t1'
+  stall_minutes: 30.0
+- name: extend-lora-d3-t1
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/served/lora-d3-t1'
+  - --model-id
+  - lora-d3-t1
+  - --source
+  - '{volume}/inputs/lora-d3-t1/generations/lora-d3-t1/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/lora-d3-t1/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
+persistent_gb: 60

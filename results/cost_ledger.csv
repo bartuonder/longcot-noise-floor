@@ -34,3 +34,33 @@ kmsvxsonlt94ka,measure-distributed-rerun: DDP and FSDP scaling on a host with wo
 oizrt3pmcedf8k,measure-distributed-p2p: DDP and FSDP scaling with GPU peer-to-peer transfer,NVIDIA A100 80GB PCIe,8.36,0.75,2026-12-09T00:54:19+00:00,2026-12-09T00:55:07+00:00,0.0,0.0133,0.1115,86.9847
 3z33i937pran2v,measure-distributed-p2p: DDP and FSDP scaling with GPU peer-to-peer transfer,NVIDIA A100-SXM4-80GB,8.76,0.75,2026-12-09T00:55:11+00:00,2026-12-09T01:08:28+00:00,0.0,0.2214,1.9394,88.9241
 8h0q9ylp6xr2ha,"quant-kvcal: calibrated FP8 KV cache of base, lora and full (post-hoc)",NVIDIA GeForce RTX 4090,0.89,5.5,2026-12-09T01:16:47+00:00,2026-12-09T05:13:27+00:00,0.0,3.9444,3.5106,92.4346
+zvvmame2rxq5oj,"short-full-d1: short chain-of-thought control, full fine-tuning (post-hoc)",NVIDIA A40,0.59,2.25,2026-12-09T22:30:08+00:00,2026-12-09T22:45:13+00:00,0.0,0.2514,0.1483,92.5829
+1bfkk1ackn1ydg,"extend-32k-full: 32,768-token continuation of unfinished MATH-500 responses, full (post-hoc)",NVIDIA A40,0.59,5.625,2026-12-09T22:45:24+00:00,2026-12-10T04:24:43+00:00,0.0,5.6553,3.3366,95.9196
+vsva33hiokeiev,"extend-32k-lora: 32,768-token continuation of unfinished MATH-500 responses, lora (post-hoc)",NVIDIA A40,0.59,5.25,2026-12-09T22:46:23+00:00,2026-12-10T04:03:39+00:00,0.0,5.2878,3.1198,99.0393
+uey783xng6vyrk,"short-full-d1: short chain-of-thought control, full fine-tuning (post-hoc)",NVIDIA A40,0.59,2.75,2026-12-09T22:53:25+00:00,2026-12-10T00:30:19+00:00,0.0,1.615,0.9528,99.9922
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: matched long-trace control (post-hoc),NVIDIA A40,0.59,6.875,2026-12-09T23:07:47+00:00,2026-12-10T06:01:27+00:00,0.0,6.8944,4.0677,104.0599
+jbza1l87nh5ppi,"short-lora-d1: short chain-of-thought control, lora fine-tuning (post-hoc)",NVIDIA A40,0.59,3.0,2026-12-10T00:31:09+00:00,2026-12-10T02:06:46+00:00,0.0,1.5936,0.9402,105.0001
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:37:29+00:00,2026-12-10T08:44:16+00:00,0.0,0.1131,0.0334,105.0335
+1bfkk1ackn1ydg,extend-32k-full: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:44:26+00:00,2026-12-10T08:46:25+00:00,0.0,0.0331,0.0098,105.0433
+vsva33hiokeiev,extend-32k-lora: zero-GPU inspection and recovery of outputs (post-hoc),none (zero-GPU resume),0.295,1.0,2026-12-10T08:46:25+00:00,2026-12-10T08:47:54+00:00,0.0,0.0247,0.0073,105.0505
+v3vz2d54qfqrg3,"extend-32k-rest-a: 32,768-token continuation of unfinished MATH-500 responses, rest-a (post-hoc)",NVIDIA A40,0.59,2.2399999999999998,2026-12-10T09:10:51+00:00,2026-12-10T09:25:53+00:00,0.0,0.2506,0.1478,105.1984
+dtlkibp0xu5kke,"extend-32k-rest-a: 32,768-token continuation of unfinished MATH-500 responses, rest-a (post-hoc)",NVIDIA A40,0.59,2.2399999999999998,2026-12-10T09:26:19+00:00,2026-12-10T10:20:39+00:00,0.0,0.9056,0.5343,105.7326
+71i0r40l373jt8,"extend-32k-rest-b: 32,768-token continuation of unfinished MATH-500 responses, rest-b (post-hoc)",NVIDIA A40,0.59,2.5600000000000005,2026-12-10T09:26:45+00:00,2026-12-10T10:37:56+00:00,0.0,1.1864,0.7,106.4326
+6f16pdsxzy47kh,"extend-32k-rest-c: 32,768-token continuation of unfinished MATH-500 responses, rest-c (post-hoc)",NVIDIA A40,0.59,2.5600000000000005,2026-12-10T09:27:09+00:00,2026-12-10T10:44:17+00:00,0.0,1.2856,0.7585,107.1911
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:52:49+00:00,2026-12-10T11:53:20+00:00,0.0,0.0086,0.0025,107.1936
+1bfkk1ackn1ydg,extend-32k-full: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:53:52+00:00,2026-12-10T11:54:24+00:00,0.0,0.0089,0.0026,107.1963
+vsva33hiokeiev,extend-32k-lora: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:54:25+00:00,2026-12-10T11:55:04+00:00,0.0,0.0108,0.0032,107.1995
+dtlkibp0xu5kke,extend-32k-rest-a: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:55:05+00:00,2026-12-10T11:55:45+00:00,0.0,0.0111,0.0033,107.2027
+71i0r40l373jt8,extend-32k-rest-b: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:55:47+00:00,2026-12-10T11:56:19+00:00,0.0,0.0089,0.0026,107.2054
+6f16pdsxzy47kh,extend-32k-rest-c: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:56:20+00:00,2026-12-10T11:57:05+00:00,0.0,0.0125,0.0037,107.209
+dtlkibp0xu5kke,extend-32k-rest-a: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:57:37+00:00,2026-12-10T11:58:14+00:00,0.0,0.0103,0.003,107.2121
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:58:31+00:00,2026-12-10T11:59:22+00:00,0.0,0.0142,0.0042,107.2163
+1bfkk1ackn1ydg,extend-32k-full: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T11:59:23+00:00,2026-12-10T12:00:11+00:00,0.0,0.0133,0.0039,107.2202
+vsva33hiokeiev,extend-32k-lora: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:00:12+00:00,2026-12-10T12:01:03+00:00,0.0,0.0142,0.0042,107.2244
+dtlkibp0xu5kke,extend-32k-rest-a: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:01:04+00:00,2026-12-10T12:01:21+00:00,0.0,0.0047,0.0014,107.2258
+71i0r40l373jt8,extend-32k-rest-b: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:01:23+00:00,2026-12-10T12:01:52+00:00,0.0,0.0081,0.0024,107.2281
+6f16pdsxzy47kh,extend-32k-rest-c: volume check before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:01:53+00:00,2026-12-10T12:02:24+00:00,0.0,0.0086,0.0025,107.2307
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: copy of the fp32 final weights before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:02:52+00:00,2026-12-10T12:04:00+00:00,0.0,0.0189,0.0056,107.2362
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: copy of the fp32 final weights before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:04:11+00:00,2026-12-10T12:06:26+00:00,0.0,0.0375,0.0111,107.2473
+e7nqzpd4ohjg7e,full-longmatch-d1-t1: copy of the fp32 final weights before deletion (post-hoc),none (zero-GPU resume),0.295,0.5,2026-12-10T12:06:36+00:00,2026-12-10T12:20:15+00:00,0.0,0.2275,0.0671,107.3144
+volumes,"stopped-volume fees of the six stopped pods until their deletion, from the RunPod balance (deposits 115.00, balance 6.18, minus the other rows)",none (stopped volumes),0.0,0.0,2026-12-10T12:21:06+00:00,2026-12-10T12:21:06+00:00,1.5106,0.0,1.5106,108.825

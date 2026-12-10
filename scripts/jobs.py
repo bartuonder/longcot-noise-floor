@@ -7,7 +7,7 @@ from pydantic import Field
 from src.common.config import StrictConfig
 
 # The pod stops (or, once its upload is verified, is deleted) after this multiple.
-WATCHDOG_FACTOR = 1.25
+WATCHDOG_FACTOR = 1.6
 
 
 class Stage(StrictConfig):

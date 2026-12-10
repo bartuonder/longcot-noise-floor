@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from eval.benchmarks import BENCHMARKS
 from scripts.report import tex
 from scripts.tables import read_csv
 
@@ -270,9 +271,16 @@ def system_table(
         notes.append("Pods: see the note of Table~\\ref{tab:system_quantization_serving}")
     elif "pod_id" in rows[0]:
         notes.append(pod_note(rows))
-    return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), "; ".join(
-        notes
-    ) + "."
+    note = "; ".join(notes) + "."
+    if spec == "quantization":
+        # These runs are not at the k of the main results.
+        counts = sorted({int(r["samples_per_question"]) for r in rows})
+        shown = " or ".join(str(n) for n in counts)
+        note += (
+            f" The quantization measurements use {shown} samples per question, while the main "
+            f"results are avg@{BENCHMARKS['math500'].samples}."
+        )
+    return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), note
 
 
 GPU_PREFIX = "NVIDIA "
@@ -383,6 +391,44 @@ def liger_chunks(tokens: int, vocab: int, hidden: int) -> tuple[int, int]:
     return chunk, cdiv(tokens, chunk)
 
 
+def liger_versus_naive(rows: Sequence[Mapping[str, str]]) -> str:
+    """Where the Liger loss is faster than the naive one, and where it uses less memory."""
+    lengths = sorted({int(r["length"]) for r in rows})
+    parts = []
+    for head, label in (("True", "a trainable head"), ("False", "a frozen head")):
+
+        def row(method: str, length: int, head: str = head) -> Mapping[str, str]:
+            return _one(rows, method=method, length=str(length), head_gradient=head)
+
+        faster = [
+            n
+            for n in lengths
+            if float(row("liger", n)["median_seconds"]) < float(row("naive", n)["median_seconds"])
+        ]
+        lighter = [
+            n
+            for n in lengths
+            if float(row("liger", n)["extra_memory_gib"])
+            < float(row("naive", n)["extra_memory_gib"])
+        ]
+        speed = (
+            "never faster than the naive loss"
+            if not faster
+            else "faster than the naive loss only at "
+            + ", ".join(f"{n:,}" for n in faster)
+            + " tokens"
+            if len(faster) < len(lengths)
+            else "faster than the naive loss at every length"
+        )
+        memory = (
+            "less extra memory at every length"
+            if len(lighter) == len(lengths)
+            else f"less extra memory at {len(lighter)} of {len(lengths)} lengths"
+        )
+        parts.append(f"with {label}, is {speed} and uses {memory}")
+    return "In our measurement the Liger loss, " + "; ".join(parts) + "."
+
+
 def _kernel(rows: list[dict[str, str]]) -> dict[str, str]:
     from bench.kernel import HIDDEN, VOCAB
 
@@ -395,6 +441,7 @@ def _kernel(rows: list[dict[str, str]]) -> dict[str, str]:
     chunk, chunks = liger_chunks(int(short), VOCAB, HIDDEN)
     result["LigerChunkShort"], result["LigerChunksShort"] = str(chunk), str(chunks)
     result["LigerChunksLong"] = str(liger_chunks(int(long), VOCAB, HIDDEN)[1])
+    result["LigerVersusNaive"] = liger_versus_naive(rows)
     for method, title in (
         ("naive", "Naive"),
         ("chunked_pytorch", "Chunked"),
@@ -477,6 +524,12 @@ def _kv(rows: list[dict[str, str]]) -> dict[str, str]:
     }
 
 
+def _quantization(rows: Sequence[Mapping[str, str]]) -> dict[str, str]:
+    """The GPU type of the quantization measurements, which differs from that of training."""
+    gpus = sorted({r["gpu"] for r in rows if r.get("gpu")})
+    return {"GpuQuantName": tex.escape(", ".join(gpus)) if gpus else tex.MISSING}
+
+
 GROUPS: dict[str, tuple[Callable[..., dict[str, str]], tuple[str, ...]]] = {
     "attention": (_attention, ()),
     "compile": (_compile, ()),
@@ -487,6 +540,7 @@ GROUPS: dict[str, tuple[Callable[..., dict[str, str]], tuple[str, ...]]] = {
     "profile_ops": (_profile, ()),
     "throughput": (_throughput, ()),
     "kv_cache": (_kv, ()),
+    "quantization": (_quantization, ()),
 }
 
 
@@ -518,12 +572,14 @@ def _names() -> tuple[str, ...]:
         "kernel": [
             {
                 "method": m,
-                "length": "1",
-                "head_gradient": "True",
+                "length": n,
+                "head_gradient": h,
                 "median_seconds": "1",
                 "extra_memory_gib": "1",
             }
             for m in ("naive", "chunked_pytorch", "triton", "liger")
+            for n in ("1", "2")
+            for h in ("True", "False")
         ],
         "distributed": [
             {
@@ -557,6 +613,7 @@ def _names() -> tuple[str, ...]:
                 ("lora-1.5b", "True"),
             )
         ],
+        "quantization": [{"gpu": "x"}],
         "kv_cache": [
             {
                 "computed_bytes_per_token": "1",

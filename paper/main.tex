@@ -15,6 +15,7 @@
   \caption{#3}\label{fig:#2}\end{figure}}{}}
 \usepackage[export]{adjustbox}
 \usepackage{tabularx}
+\usepackage{xltabular}% tables taller than a page
 \usepackage{makecell}
 \usepackage{needspace}
 \usepackage{xfp}
@@ -48,37 +49,44 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 \maketitle
 
 \begin{abstract}
-Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported
-to lower their math accuracy. We replicate it on Qwen2.5-0.5B-Instruct for full
-fine-tuning and LoRA, with several data subsets and seeds, under decision rules fixed in advance.
-Verdicts: degradation, \VerdictOne{}; LoRA degrading less, \VerdictThree{}; share of the loss
-due to truncation, \VerdictFour{} (preregistered rule). The base accuracy on MATH-500 is
-\BaseAccuracy\%; full fine-tuning changes it by \DeltaFull{} points and LoRA by \DeltaLora{}.
-Unfinished responses account for a share \TruncationShare{} of the loss. This is an accounting of where the wrong answers fall; it does
-not show that a longer budget would restore the accuracy. Run-to-run variation could not be
-distinguished from evaluation noise (ratio of standard deviations \SigmaRatioFull{}
-[\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for full fine-tuning, \SigmaRatioLora{}
-[\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for LoRA). The RQ2 verdict ``\VerdictTwo{}''
-rests only on the reversal condition: single pairs of runs reversed some comparisons between
-adapters and between data subsets. A correct answer costs \CostRatioLow{} to \CostRatioHigh{}
-times the tokens of the base model. In this serving stack (vLLM \VllmVersion{} Triton
-path with our scale patch), quantization costs accuracy in some schemes, most with 4-bit AWQ;
-FP8 weights, and the FP8 key-value cache for the full model, show no detectable loss. The loss
-is not shown to be concentrated in long answers: the longest third of the questions has a
-bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%, so little can be
-lost there. System measurements are exploratory.
+Fine-tuning small models on long chain-of-thought traces was reported to lower their math accuracy.
+We repeat this for Qwen2.5-0.5B-Instruct at one training size, \SubsetSize{} examples, with full
+fine-tuning and LoRA, several subsets and seeds, and rules fixed by git tags before evaluation. On
+MATH-500 (base accuracy \BaseAccuracy\%), full fine-tuning changes accuracy by \DeltaFull{} points
+and LoRA by \DeltaLora{} (RQ1: \VerdictOne{}); LoRA does not degrade less (RQ3: \VerdictThree{}; a
+\mbox{\SmallestEffect{}-point} advantage is excluded). Six runs per type could not separate
+run-to-run variation from evaluation noise (RQ2: ``\VerdictTwo{}''). The rise in unfinished,
+incorrect responses is \TruncationShare{} times the loss of accuracy (RQ4: \VerdictFour{}), yet
+continuing them to \ExtLimit{} tokens changes accuracy by only \ExtFullDiff{} (full) and
+\ExtLoraDiff{} (LoRA) points. In a post-hoc control, full fine-tuning on short solutions ends
+\CtlBaseSeedDiff{} points from the same base and \CtlLongDiff{} from a matched run on long traces:
+long traces add no further loss in this recipe (full fine-tuning only; one matched long run, one
+seed; the short arm overfit). A correct answer costs \CostRatioLow{} to \CostRatioHigh{} times the
+base model's tokens (RQ5); quantization costs accuracy in some schemes, most with 4-bit AWQ; one
+1.5B LoRA run lost less (RQ6, exploratory).
 \end{abstract}
 
 \section{Introduction}
 Luo et al.~\cite{luo2025valley} report that small models lose accuracy after supervised
 fine-tuning on a limited set of long reasoning traces, together with much longer responses.
 We found no repeated runs or variance estimates reported in that study (the arXiv version
-\LuoVersion{} of \LuoDate{}, which we read). We ask: does the degradation appear again
+\LuoVersion{} of \LuoDate{}, which we read). We test a single training size, \SubsetSize{}
+examples, and no other point of the amount of training data. We ask: does the degradation appear again
 (RQ1); is the variation between training runs larger than evaluation noise, and could a
 single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
 how much of the loss is explained by responses that do not finish (RQ4); what does a
 correct answer cost, and does quantization hurt long answers more (RQ5); and is the effect
-smaller in a larger model (RQ6, exploratory, one run).
+smaller in a larger model (RQ6, exploratory, one run). After the main results were known we added
+two post-hoc analyses: a control that fine-tunes on short solutions instead of long traces, to
+ask whether the loss comes from the traces or from fine-tuning on this recipe, and a continuation
+of the unfinished responses to \ExtLimit{} tokens, to ask whether a longer budget restores the
+accuracy. In short: degradation appears (RQ1: \VerdictOne{}); LoRA does not degrade less (RQ3:
+\VerdictThree{}); run-to-run variation could not be told apart from evaluation noise with six runs
+per type (RQ2: ``\VerdictTwo{}''); the loss is \VerdictFour{} by the preregistered accounting
+(RQ4), but a longer budget does not restore the accuracy; in the control, long traces add
+no further loss in this recipe (full fine-tuning only); a correct answer costs more tokens, and quantization costs accuracy in some
+schemes without a specific loss for long answers (RQ5); and the one 1.5B run lost less (RQ6).
+Section~\ref{sec:results} gives the verdicts and states the reservations once.
 
 \section{Related work}
 Long chain-of-thought reasoning has been elicited from large models with reinforcement
@@ -98,7 +106,21 @@ result~\cite{dodge2020finetuning}. The fused cross-entropy kernel measured in th
 compared with the Liger kernels~\cite{hsu2024liger}. Base model scores are compared with
 the Qwen2.5 report~\cite{qwen2025report} in the Method section.
 
-\section{Method}
+Small sets of curated reasoning traces have been reported to work in the other direction:
+fine-tuning a much larger model on a small curated set gave strong results on competition
+math~\cite{muennighoff2025s1,ye2025limo}. Those studies select their traces for difficulty,
+diversity and quality, and use larger models; our traces are drawn at random from the eligible
+ones, so our setting does not test their claim, and we cite them only to mark how the outcome
+may depend on model size and on the selection of the data. Biderman et al.~\cite{biderman2024lora}
+compare LoRA with full fine-tuning on code and mathematics and find that LoRA learns less and
+forgets less outside the target domain; RQ3 asks the corresponding question for long
+chain-of-thought data on the same benchmark, where the difference between the two methods is
+\LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}]. Bouthillier et
+al.~\cite{bouthillier2021variance} model data sampling, initialization and hyperparameter
+choice as sources of variance in benchmark comparisons and argue for several trials; RQ2 is a
+small version of that question, with six runs per method and a measured evaluation noise.
+
+\section{Method}\label{sec:method}
 \paragraph{Data.} Training traces come from OpenR1-Math-220k~\cite{openr1math220k}. A trace is eligible if its
 answer was verified, its reasoning is complete and closed, and it did not stop for length.
 One trace is drawn per problem (\EligibleProblems{} eligible problems).
@@ -139,21 +161,35 @@ Math-Verify~\cite{mathverify}. Differences from base use a paired bootstrap~\cit
 over questions with \Resamples{} resamples.
 The smallest effect of interest is \SmallestEffect{} points.
 
-\paragraph{Evaluation noise.} Repeated evaluations of the same model differed more than
-independent sampling of answers would predict; the cause is not known. Following an
-amendment made before any trained model was evaluated, the noise used for RQ2 and the
-variance components is the larger of the analytic value and the value measured from
-repeated evaluations.
+\paragraph{Evaluation noise.} Repeated evaluations of the base model differed more than
+independent sampling of answers would predict, those of the trained model did not; the cause
+is not known. Following an amendment made before any trained model was evaluated, the noise
+used for RQ2 and the variance components is the larger of the analytic value and the value
+measured from repeated evaluations. The measured value comes from \NoiseBaseEvals{}
+evaluations of the base model and \NoiseTrainedEvals{} of one trained model (a full
+fine-tuning run), each with its own sampling seed, made on \NoiseBasePods{} and
+\NoiseTrainedPods{} pods; the standard deviations are \NoiseBaseSd{} and \NoiseTrainedSd{}
+points. All evaluations of the trained model enter, including the one made on the second pod.
+Pooled, the estimate has \NoisePooledDf{} degrees of freedom, and most of it comes from the
+base model. No LoRA run was evaluated more than once.
 
 \paragraph{Decision rules.} Table~\ref{tab:table_rules} lists, for each question, the
 statistic, the decision rule and the verdict. The rules are quoted from the preregistration
 and were fixed before any trained model was evaluated; the thresholds are those of the
-preregistration, and the verdicts are computed from the results.
+preregistration, and the verdicts are computed from the results. ``Preregistered'' here means
+a document in the repository that git tags fix at a commit; it is not an entry in an
+independent registry, and the tag dates are commit dates, not the times at which the tags
+reached GitHub (Appendix~\ref{app:dev} and the limitations).
+% TODO: add the GitHub push times of the preregistration tags; they could not be retrieved
+% here (no GitHub CLI or API token), see the verification log.
 
 \section{Experimental setup}
-All training runs and their evaluations use one GPU type (\GpuName{}), one GPU each, so the
-comparison of LoRA with full fine-tuning is not confounded by different hardware.
-Differences between physical machines and drivers remain.
+All training runs and the evaluations of the main runs use one GPU type (\GpuName{}), one GPU
+each, so the comparison of LoRA with full fine-tuning is not confounded by different hardware.
+Differences between physical machines and drivers remain. The quantization measurements were
+made on another GPU type (\GpuQuantName{}); each compares quantized variants with bf16 on that
+same type, but their accuracies come from different hardware than those of the main runs and
+are not compared with them.
 
 \paragraph{Base model check.} The Qwen2.5 report~\cite{qwen2025report} lists MATH scores
 of \ReportedMathSmall{} for Qwen2.5-0.5B-Instruct and \ReportedMathLarge{} for
@@ -163,16 +199,30 @@ report is not ours, and its sampling and prompt may differ. Our base accuracies 
 \BaseSeedMean\%) and \BaseLargeAccuracy\% for the 1.5B model. The post-hoc repeat of the bf16 base run on another
 pod (Table~\ref{tab:system_quantization}) gives \BaseRecheckAccuracy\%; it is a separate
 measurement, on another GPU type and not one of the \BaseReplicates{} evaluations, so its
-agreement with the mean is a coincidence. Our 1.5B value is \ReportLargeRelation{} the value
+agreement with the mean is a coincidence. Every comparison uses the evaluation with sampling seed zero as the
+base reference, because it is the only evaluation that every model has; the other base
+evaluations serve the noise estimate, and with their mean as reference every loss would be
+\BaseSeedGap{} points larger. Our 1.5B value is \ReportLargeRelation{} the value
 of the report, but it was measured with our own protocol (avg@\SamplesMath{}, at most
 \NewTokens{} new tokens), so the agreement does not verify either measurement. The preregistration states a sanity
 band of \SanityLow{} to \SanityHigh{} points for the accuracy of the 0.5B base model. The band
 was added by an amendment after the first base evaluations were seen, so it is post-hoc
 (Appendix~\ref{app:dev}); the accuracy lies inside it.
 
-\section{Results}
+\section{Results}\label{sec:results}
 \tableif{table_rules}{Preregistered decision rules, quoted from the preregistration, and
 their verdicts.}
+\paragraph{Reading the results.} Three reservations apply throughout and are stated in full only here.
+First, the truncation share is an accounting measure: it compares the rise in unfinished
+incorrect responses with the loss of accuracy, and it does not show what a longer budget would do.
+We tested one longer budget (the continuation to \ExtLimit{} tokens below) and it did not restore
+the accuracy; another decoding setup, or a model trained on longer sequences, was not tried. Second, every quantization result refers to
+the serving stack of this study, vLLM \VllmVersion{} on its Triton path with our scale patch
+for the FP8 key-value cache, and may not hold for other stacks. Third, rows and paragraphs
+marked post-hoc or exploratory (among them the short-solution control and the continuation to
+\ExtLimit{} tokens) were added after the results were seen and are listed with their dates in
+Appendix~\ref{app:dev}; the verdicts of the preregistered rules do not depend on them.
+
 \paragraph{RQ1, degradation.} Verdict: \VerdictOne{}. Full runs meeting all three
 conditions: \RunsCounted{}. Mean difference from base over full runs: \DeltaFull{} points
 [\DeltaFullLow{}, \DeltaFullHigh{}]; over LoRA runs: \DeltaLora{} points
@@ -192,14 +242,65 @@ Tokens: mean response length. Unfin.: share of responses cut off at the token li
 Loop: share of responses that end in a repeated block of tokens.}
 \figureif[!t]{delta.pdf}{Accuracy minus base for every run.}
 
+\paragraph{Comparison with Luo et al.} Two different measures appear here and must not be
+mixed up. Our main measure is accuracy on MATH-500 alone: \BaseAccuracy\% for the base model,
+\MathMeanFull\% for full fine-tuning and \MathMeanLora\% for LoRA (means over the six runs of each
+type). Luo et al.~\cite{luo2025valley} do not give MATH-500 alone in their text. What they write is
+one sentence of their results on training-set size, \LuoNumbersAt{}, about Qwen2.5-0.5B (their
+Table 1, in Appendix A.1, and the titles of their figures name it Qwen2.5-0.5B-Instruct; their
+setup section calls the models instruction-tuned, and the one place that writes a 1B Qwen model,
+the setup of their reinforcement learning, means the 1.5B model, as the titles of its Figure 7
+show): despite full exposure to the whole dataset the final accuracy drops from \LuoBaseMean\% to
+\LuoMeanAtFull\%. We take these two numbers from that sentence; it is a point on the whole
+dataset, which we do not have. The sentence does not say which accuracy it means. The caption of
+their Figure 2 says that the accuracy plotted there is averaged across AIME24, AMC23 and MATH-500;
+their setup reports the average over the sampled responses of each benchmark and does not say how
+the three benchmarks are combined. We infer, and they do not state, that the two numbers are the
+unweighted mean of the three benchmarks. On that mean, which we compute, our base model reaches
+\ThreeBase\%, full fine-tuning \ThreeFull\% and LoRA \ThreeLora\% (means over the six runs of
+each type). Only the first pair, \LuoBaseMean\% against \ThreeBase\%, is comparable: it shows
+that our base model is consistent with what they report, and it is context, not a
+reproduction of their result.
+
+For \SubsetSize{} examples their text and tables give no number for Qwen2.5-0.5B: the paper has
+no results table, its curves have axis ticks only, and we do not read values from figures. What
+they write about that size is general. Their abstract says that in some settings models trained
+on only 8k long-CoT examples lose up to \LuoUpTo\% of their original performance, without naming
+a model or a size, and their results section gives one case, Gemma3-1B-it, which falls to
+approximately \LuoGemmaLeft\% of its baseline after 8k examples, a loss of about \LuoUpTo\%; the
+abstract does not say that this is the case it means. The figure is therefore not specific to
+Qwen2.5-0.5B. For orientation only, our relative loss against the base model at that size is
+\LuoRelMathFull\% for full fine-tuning and \LuoRelMathLora\% for LoRA on MATH-500, and
+\LuoRelThreeFull\% and \LuoRelThreeLora\% on the mean of the three benchmarks (means over the six
+runs of each type, relative to the seed-0 evaluation of the base model); the drop they write at the whole
+dataset is \LuoRelAtFull\% relative, from \LuoBaseMean\% to \LuoMeanAtFull\%. These are not direct
+comparisons: the model and the size differ from their Gemma case, their abstract does not say
+which benchmark or average it refers to, and the evaluation protocols differ. Their full
+fine-tuning at that size used \LuoEpochs{} epochs, batch size \LuoBatchSize{} and learning rate
+\LuoRate{}, the same as ours, but the protocols differ: they trained with LLaMA-Factory and
+evaluated with the Qwen2.5-Math repository and UltraEval, we grade with Math-Verify, their prompt
+text is not given, and they report one run.
+% TODO: the accuracy of Luo et al. after \SubsetSize{} examples is only in a figure; add it if
+% they publish it in text or a table.
+
 \paragraph{RQ2, noise.} Verdict: \VerdictTwo{}. The ratio of run-to-run standard deviation
 to evaluation noise is \SigmaRatioFull{} [\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for
 full fine-tuning and \SigmaRatioLora{} [\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for
 LoRA. Analytic and measured noise (points) are \AnalyticNoiseFull{} and
 \MeasuredNoiseFull{}. The standard deviation between the six runs is \SigmaRunFull{} points
 for full fine-tuning and \SigmaRunLora{} for LoRA, below the measured noise and above the
-analytic noise. The intervals of the ratio include one, so run-to-run variation could not be
-distinguished from evaluation noise. The RQ2 verdict ``\VerdictTwo{}'' rests only on the
+analytic noise. The intervals of the ratio include one. The measured noise is mostly that of the
+base model, so the statement that the runs vary less than the measured noise says little
+about trained models. Taking the noise of the trained model alone, its measured value
+(\NoiseTrainedSd{} points) is below the analytic one, which then applies, and the ratio is
+\NoiseTrainedRatioFull{} [\NoiseTrainedRatioFullLow{}, \NoiseTrainedRatioFullHigh{}] for full
+fine-tuning and \NoiseTrainedRatioLora{} [\NoiseTrainedRatioLoraLow{},
+\NoiseTrainedRatioLoraHigh{}] for LoRA, again with intervals that include one and the same
+verdict (post-hoc). With six runs per type, an interval excludes one only if the observed
+ratio is at least \NoiseLeastPooled{} (pooled noise) or \NoiseLeastTrained{} (analytic noise),
+so run-to-run variation could not have been distinguished from evaluation noise with this
+many runs unless it was much larger than the noise: the test was too weak to settle the
+question, and this is not evidence that the runs vary as little as the noise. The RQ2 verdict ``\VerdictTwo{}'' rests only on the
 reversal condition: the rule is supported if the interval of the ratio lies above one for
 some type and some comparison has a reversal rate above zero, and it is ``\VerdictTwo{}'' if
 only one of the two holds, which here is the reversal condition. Table~\ref{tab:table_variance} gives the variance
@@ -227,6 +328,8 @@ difference.}
 
 \paragraph{RQ3, adapter choice.} Verdict: \VerdictThree{}. LoRA minus full, matched on
 subset and seed: \LoraMinusFull{} points [\LoraMinusFullLow{}, \LoraMinusFullHigh{}].
+\AdapterExclusion{} The interval is a $t$-interval over six matched pairs of runs of the 0.5B
+model; it concerns the settings tested, not other learning rates, data sizes or model sizes.
 Table~\ref{tab:table_learning} shows how much each run learned, by final losses and the change
 in response length, and Figure~\ref{fig:training.pdf} shows the validation loss of the
 0.5B runs.
@@ -239,8 +342,9 @@ fine-tuning also differ in learning rate.}
 \paragraph{RQ4, truncation.} Verdict: \VerdictFour{} (preregistered rule). Runs entering
 the analysis: \RunsEntering{}. Truncation share of the loss: \TruncationShare{}
 [\TruncationShareLow{}, \TruncationShareHigh{}]. The share divides the rise in unfinished
-responses that are not correct by the loss of accuracy. It is an accounting of where the wrong
-answers fall, and it does not show that a longer budget would give the accuracy back. A share
+responses that are not correct by the loss of accuracy; it is an accounting measure (see
+the reservations above), and the continuation to \ExtLimit{} tokens below tests what it leaves
+open: a longer budget does not restore the accuracy. A share
 above one means that the rate of responses that finish and are wrong fell: from
 \FinishedWrongBase\% for the base model to \FinishedWrongFull\% for full fine-tuning
 (\FinishedWrongChangeFull{} points). For LoRA the same accounting (post-hoc, not
@@ -253,11 +357,27 @@ accuracy when only responses that finish within a token budget are counted. Betw
 \BudgetFullAtSixteen\% for full fine-tuning (\BudgetGainFull{} points) and from
 \BudgetLoraAtEight\% to \BudgetLoraAtSixteen\% for LoRA (\BudgetGainLora{} points), while the
 base model stays at \BudgetBaseAtEight\% and \BudgetBaseAtSixteen\%. The figure ends at the
-generation limit and says nothing about budgets above it. The differences in this
+generation limit and says nothing about budgets above it; the continuation below covers a doubling
+of it. The differences in this
 paragraph are computed from the unrounded rates, so they can differ in the last digit from
 the difference of the rounded rates shown.
 \figureif{outcomes.pdf}{How responses end.}
 \figureif{budget.pdf}{Accuracy counting only responses that finish within a budget.}
+
+\paragraph{RQ4, finished responses (post-hoc).} The truncation share says where the wrong
+answers fall; it does not say whether the answers that do finish are as good as before. Among
+the responses that finish, accuracy is \FinAccBase\% for the base model (\FinShareBase\% of its
+responses finish), \FinAccFull\% for full fine-tuning (\FinShareFull\%) and \FinAccLora\% for
+LoRA (\FinShareLora\%), as means over the six runs of each type. For each question we took
+the accuracy over its finished samples and compared the trained model with the base model on
+the questions for which both have at least one finished sample (on average \FinQuestionsFull{}
+questions for full fine-tuning and \FinQuestionsLora{} for LoRA), with a paired bootstrap over
+questions: the difference is \FinDiffFull{} points [\FinDiffFullLow{}, \FinDiffFullHigh{}] for
+full fine-tuning and \FinDiffLora{} [\FinDiffLoraLow{}, \FinDiffLoraHigh{}] for LoRA. The data
+therefore show a loss of accuracy among the finished responses as well; the loss is not only
+a matter of responses that do not finish. The verdict ``truncation-dominated'' is unchanged,
+since it concerns the accounting of the loss. The comparison is conditional on finishing,
+which depends on the model, so it is descriptive.
 
 \paragraph{RQ5, cost.} Tokens per correct answer: \VerdictFiveCost{}. A correct MATH-500
 answer of the base model costs \BaseTokensPerCorrect{} generated tokens; for the trained 0.5B
@@ -288,8 +408,8 @@ shows the size of the difference between pods to expect in the other post-hoc ro
 
 \paragraph{RQ5, quantization results.} In plain terms, with \IntervalLevel\% intervals in
 points against bf16 (Table~\ref{tab:table_quantization_accuracy} gives the intervals and
-Table~\ref{tab:table_nll} the teacher-forced loss by response position), in this serving
-stack (vLLM \VllmVersion{} Triton path with our scale patch): FP8 weights lose
+Table~\ref{tab:table_nll} the teacher-forced loss by response position), in the serving
+stack of this study: FP8 weights lose
 nothing we can detect, as every interval includes zero (base \QuantBaseWeights{}, LoRA
 \QuantLoraWeights{}, full \QuantFullWeights{}). The FP8 key-value cache costs the base model
 \QuantBaseKv{} and the LoRA model \QuantLoraKv{}; for the full model the interval includes
@@ -310,12 +430,15 @@ and full model. The calibrated runs were made on another pod than the uncalibrat
 and the same bf16 base model differs by \PodDiff{} points between two pods (the repeated
 base evaluation), which is of the size of these differences: the data do not separate an
 effect of calibration from the difference between pods. The long-minus-short interval is
-positive for all three calibrated rows, so RQ5b stays not supported.
+positive for all three calibrated rows, so RQ5b stays not supported; given the floor effect
+described next, it is untested rather than refuted.
 
 \paragraph{RQ5, floor effect and relative loss (post-hoc).} The longest tercile starts from
 a bf16 accuracy of only \QuantLongFloorLow{} to \QuantLongFloorHigh\%
-(Table~\ref{tab:table_quantization_accuracy}), so it can lose few points and a difference in
-points between terciles is not a clean test of the hypothesis; we therefore also give the change
+(Table~\ref{tab:table_quantization_accuracy}), so it cannot lose more points than it has, and the
+test of RQ5b was weak from the start: a loss concentrated in long answers could hardly show
+up as a larger loss in points than in the shortest tercile. A difference in points between
+terciles is not a clean test of the hypothesis; we therefore also give the change
 of each tercile relative to its bf16 accuracy (Table~\ref{tab:table_quantization_terciles}).
 With 4-bit AWQ the base and LoRA models lose a share of the accuracy of the longest tercile of
 the same order as in the other terciles and the full model does not lose in the point estimate,
@@ -336,6 +459,135 @@ response position.}
 
 \paragraph{RQ6, scale (exploratory, one run).} Verdict: \VerdictSix{}. Difference from
 base at 1.5B: \DeltaLarge{} points [\DeltaLargeLow{}, \DeltaLargeHigh{}].
+Relative to the base model of the same size (post-hoc), the LoRA run of the first subset and
+seed loses \RelLossLarge\% [\RelLossLargeLow{}, \RelLossLargeHigh{}] of the accuracy at 1.5B
+and \RelLossSmall\% [\RelLossSmallLow{}, \RelLossSmallHigh{}] at 0.5B (\RelLossSix\% as the mean of
+the six LoRA runs of the 0.5B model). The relative loss at 1.5B minus that at 0.5B is
+\RelLossGap{} points of the relative change [\RelLossGapLow{}, \RelLossGapHigh{}]. The
+intervals resample questions only: each model is one run, so they do not include
+run-to-run variation, which at 0.5B is of the order of the noise reported above. With one
+run per size, the data show that this 1.5B run lost less in relative terms than the 0.5B
+run, not that scale protects against the degradation.
+
+\paragraph{Short-solution control and matched long traces (post-hoc, exploratory).} The main
+runs cannot say whether the loss of accuracy comes from the long traces or from supervised
+fine-tuning on this recipe. After the main results were known we added a control; its plan and
+its decision rule were written down and dated before any short run had been evaluated
+(Appendix~\ref{app:dev}). All arms use full fine-tuning with the configuration of the first
+run on subset~1 and the evaluation protocol of the main runs. The short arm is trained on the
+\texttt{solution} field of OpenR1-Math-220k (seeds 1 and 2), the matched long arm on the long
+traces of the same problems (one seed), and the third arm is the existing run on subset~1
+(seed~1). A problem of subset~1 stays in the short set only if its solution contains a
+\texttt{\textbackslash boxed\{\}} answer that agrees with the verified answer under Math-Verify;
+\CtlKept{} of \SubsetSize{} do. The other \CtlAdded{} problems, almost all from the olympiads
+and cn\_contest sources, whose solutions contain no boxed answer, are replaced by as many new
+problems taken in order from the original selection procedure, continued past the point where it
+had stopped, with the same seeds and filters (contamination included), each passing the same
+check, so that the size stays at \SubsetSize{}. Both new arms use these problems.
+
+Table~\ref{tab:table_control} gives the arms. Two references for the base model appear and
+are named each time: its seed-0 evaluation (\CtlAccBaseSeed\%), which is the reference of RQ1
+and RQ3 and of the deltas quoted elsewhere in this paper, and the mean of its four evaluations
+(\CtlAccBaseFour\%), which is the reference of the rule fixed beforehand. The short arm ends
+\CtlBaseSeedDiff{} points [\CtlBaseSeedDiffLow{}, \CtlBaseSeedDiffHigh{}] from the seed-0
+evaluation and \CtlBaseDiff{} points [\CtlBaseDiffLow{}, \CtlBaseDiffHigh{}] from the mean of the
+four; it ends \CtlLongDiff{} points [\CtlLongDiffLow{}, \CtlLongDiffHigh{}] from the matched long
+arm, that is, below it. The matched long arm minus the original run on subset~1 is
+\CtlMixDiff{} points [\CtlMixDiffLow{}, \CtlMixDiffHigh{}]. The intervals are those of the rule
+fixed beforehand: they resample questions and add the run-to-run variation of the six main full
+runs, and the one against the mean of the four evaluations also the uncertainty of that mean. The
+rule, which uses the mean of the four, then gives
+``\CtlDecision{}'': in this recipe the long traces add no further loss beyond that seen
+after fine-tuning on short solutions, and fine-tuning on short solutions lowers the accuracy as well. The interval of
+the third comparison includes zero, but it extends below minus \SmallestEffect{} points, so by
+the rule the problem mix counts as \CtlMixVerdict{}.
+
+Six things limit what this shows. First, the short arm overfits heavily: its training loss
+ends at \CtlTrainShort{}, against \CtlTrainLongmatch{} for the matched long arm and
+\CtlTrainOriginal{} for the two runs on subset~1, and its validation loss falls to
+\CtlValMinShort{} at step \CtlValMinStepShort{} and rises to \CtlValEndShort{} at the end (matched
+long arm: \CtlValMinLongmatch{} to \CtlValEndLongmatch{}). The accuracy of the short arm is
+that of its last checkpoint and may understate what a better-stopped short run would reach; no
+earlier checkpoint was kept. Second, the short set is \CtlShareCnkShort\% problems of one
+source (\CtlSourceName{}), against \CtlShareCnkOriginal\% in subset~1, because the olympiad and contest
+problems had to be dropped; the problem mix is therefore a confounder that comparison (iii)
+only partly covers. Third, the contrast is between long R1 traces and short
+NuminaMath solutions on the same problems, with everything that comes with them (style, think
+tags, self-correction) and with the number of target tokens, which is part of the experiment
+(mean response length \CtlTokensShort{} against \CtlTokensLongmatch{} tokens); it does not
+isolate trace length. Fourth, the matched long arm is a single run and was trained only with full
+fine-tuning, so the interval carries the run-to-run variation as an assumption that was not
+measured for this arm. Fifth, the LoRA runs on the short solutions (seeds 1 and 2) are
+descriptive and outside the rule: they reach \CtlLoraShortAcc\% against \CtlLoraLongAcc\% for
+the LoRA runs on subset~1, \CtlLoraDiff{} points [\CtlLoraDiffLow{}, \CtlLoraDiffHigh{}], the
+opposite direction to the full arm, on a different problem set. Sixth, none of this says
+what happens with other data recipes or sizes.
+\tableif{table_control}{Short-solution control (post-hoc): accuracy on MATH-500 over all
+responses, among the responses that finish, the share cut off at \NewTokens{} tokens and the mean
+response length, by arm.}
+
+\paragraph{A longer budget: continuation to \ExtLimit{} tokens (post-hoc, exploratory).} The
+truncation share leaves open whether a longer budget would give back the lost accuracy. We tested
+this on the responses we already had, in the \ExtRunsDone{} runs of the 0.5B model that took part
+(the base model and the six full and six LoRA main runs; not the repeats and not the 1.5B run).
+Each response that stopped at the limit of \NewTokens{} tokens and does not end in a repeated
+block (the loop test of the main analysis) was continued from its stored tokens, with the same
+chat template and sampling settings, until \ExtLimit{} tokens with the prompt included, and graded
+again by the same rule; all other responses stayed as they were. The plan was written down before
+the runs (Appendix~\ref{app:dev}). The models were trained on sequences of at most \MaxLength{}
+tokens, so everything beyond that length is outside the training distribution, and the result
+says nothing about a model trained on longer sequences.
+
+Of the \ExtAllContinued{} continued responses, \ExtAllFinished{} finished within the new limit and
+\ExtAllCorrect{} of those are correct; \ExtAllLost{} responses that were correct before stopped
+being correct. In the full runs \ExtFullFinished{} of \ExtFullContinued{} continued responses
+finished, \ExtFullLooping{} began to loop and \ExtFullUnfinished{} were still unfinished at the
+new limit; in the LoRA runs \ExtLoraFinished{} of \ExtLoraContinued{} finished, \ExtLoraLooping{}
+looped and \ExtLoraUnfinished{} were unfinished; of the \ExtBaseContinued{} continued responses of
+the base model, \ExtBaseFinished{} finished (Table~\ref{tab:table_extension}). Accuracy changed by
+\ExtFullDiff{} points on average over the six full runs (\ExtFullDiffMin{} to \ExtFullDiffMax{}
+per run), by \ExtLoraDiff{} over the six LoRA runs (\ExtLoraDiffMin{} to \ExtLoraDiffMax{}) and by
+\ExtBaseDiff{} for the base model, against differences from the base model of \DeltaFull{} and
+\DeltaLora{} points at \NewTokens{} tokens. A longer budget does not bring the accuracy back for
+these models. Figure~\ref{fig:budget.pdf} points the same way: between a budget of 8k and
+\NewTokens{} tokens accuracy rose by \BudgetGainFull{} points for full fine-tuning and
+\BudgetGainLora{} for LoRA, and a further doubling adds less than that. The two are different
+measurements, a curve over the budgets within which responses finish and a continuation of the
+same samples, so we compare their sizes and not their values. Responses in a loop were not
+continued and a larger budget than \ExtLimit{} tokens was not tried, so the result covers one
+doubling of the budget for the responses that could still finish.
+
+We read ten random continued responses that finished. In \AuditFromContinuation{} of
+\AuditFinishedN{} the answer was read from the continuation, that is, the last boxed answer after
+the closing think tag lies after the cut at \NewTokens{} tokens; in \AuditNoAnswer{} the response
+ended inside the think block without the closing tag, so under the strict rule it has no answer.
+
+The grader compares the last boxed answer after the closing think tag with the gold answer and
+does not look at the reasoning, and the continued responses are long and often contradict
+themselves, so we also checked the grading by hand in both directions. We read the end of each
+response (the text after the closing think tag and the last part of the reasoning before it), not
+every step of the long texts. Among ten random responses that are correct after the continuation,
+the answer lies in the continuation in \AuditCorrectInContinuation{} and the answer the response
+commits to equals the gold answer in \AuditCorrectMatch{} of \AuditCorrectN{}; in
+\AuditCorrectFalsePositive{} the response concludes that three values are solutions and only the
+last boxed one equals the gold answer, so the grader marked a response correct whose conclusion is
+wrong. The main evaluation grades with the same rule (both call \texttt{grade\_rows}, which extracts the last
+boxed answer after the closing think tag), so this kind of error is possible there too; the
+Limitations give an upper bound for the main runs. It also means that the \ExtAllCorrect{} correct continued responses may be a
+slight overcount. A smaller true gain would strengthen the result that a longer budget does not
+restore the accuracy, not weaken it. In only \AuditCorrectConsistent{} of the ten could we follow a derivation that leads to the
+answer; in the others the response contradicts itself or says that the problem is flawed and then
+gives an answer, often the one it names as expected. In this sample, then, part of the gain from
+the longer budget is answers that were not derived. In the other direction, of ten random finished
+responses that were graded wrong or without answer, \AuditWrongConfirmed{} are wrong by our
+reading, so we found no false negative. Replacing the extracted answer by a wrong value turned
+the grade of the correct responses to wrong, and giving the gold answer to the others turned
+their grade to correct (\AuditSwapFlipped{} of \AuditSwapN{}). Ten responses per direction do not
+give an error rate. The readings are in \texttt{results/analysis/audit\_continuation.csv}; the full texts
+of the responses read are in the dataset repository under \texttt{extra/} (Section~\ref{sec:repro}).
+\tableif{table_extension}{Continuation to \ExtLimit{} tokens (post-hoc), by run: the continued
+responses by outcome (finished, began to loop, still unfinished at the new limit) and accuracy on
+MATH-500 before and after, with the change in points computed from the unrounded accuracies.}
 
 \section{System measurements}
 Each table names the GPU type and pod of its rows in a note below it; numbers from different
@@ -370,11 +622,14 @@ naive loss takes \KernelNaiveMs{} ms and \KernelNaiveMem{} GiB of extra memory, 
 \KernelChunkedMs{} ms and \KernelChunkedMem{} GiB, our Triton kernel \KernelTritonMs{} ms and
 \KernelTritonMem{} GiB, and Liger \KernelLigerMs{} ms and \KernelLigerMem{} GiB. With a trainable head, the time of the Liger loss hardly depends
 on the length: \KernelLigerShortMs{} ms at \KernelShortLen{} tokens, against
-\KernelNaiveShortMs{} ms for the naive loss. We checked the benchmark: one function times
+\KernelNaiveShortMs{} ms for the naive loss. \LigerVersusNaive{} These statements are read
+from the measurements of Tables~\ref{tab:system_kernel_head} and~\ref{tab:system_kernel_nohead};
+the Liger paper reports gains for whole models and gives no figure for this loss alone, so our
+measurement neither confirms nor contradicts it. We checked the benchmark: one function times
 all four methods with warm-up steps, the GPU is synchronized before and after every timed
 step, the Liger loss is called with the arguments its library documents, and its loss value
-agrees with those of the other methods. In the library source (version \LigerVersion{}) the
-chunk size follows from the ratio of the vocabulary to the hidden size, which gives
+agrees with those of the other methods. In the library source (version \LigerVersion{}, file
+\texttt{ops/fused\_linear\_cross\_entropy.py}) the chunk size follows from the ratio of the vocabulary to the hidden size, which gives
 \LigerChunksShort{} chunks of \LigerChunkShort{} tokens at \KernelShortLen{} tokens and
 \LigerChunksLong{} chunks at \KernelLen{}; with a trainable head each chunk updates the whole
 weight gradient. We did not profile it. The time describes this configuration (the output
@@ -393,8 +648,9 @@ and \PeerFsdpFour\%; its share of time in NCCL communication is \NoPeerFsdpNccl\
 Table~\ref{tab:system_summary} compares the two machines; the complete measurements are in
 Tables~\ref{tab:system_distributed} and~\ref{tab:system_distributed_p2p}.
 \tableif{system_summary}{Scaling efficiency of data-parallel (ddp) and sharded (fsdp) training
-relative to one GPU of the same machine, by gradient synchronization. The first two columns
-are without peer-to-peer transfer, the last two with it (post-hoc).}
+relative to one GPU of the same machine, by gradient synchronization. The first two columns,
+without peer-to-peer transfer, are not post-hoc; only the last two columns, with it, are
+post-hoc.}
 
 \paragraph{Generation.} With vLLM~\cite{kwon2023vllm}, generation reaches \InfVllmTop{} output
 tokens per second at a concurrency of \InfTopConcurrency{}, against \InfHfTop{} with the
@@ -423,11 +679,21 @@ conditions of the preregistered rule. The responses became much longer and a lar
 did not finish within \NewTokens{} tokens: the rise in unfinished responses that were not
 correct was \TruncationShare{} times the loss of accuracy [\TruncationShareLow{},
 \TruncationShareHigh{}], which the preregistered rule calls truncation-dominated. This
-accounts for where the wrong answers fall; it is not a test of what a longer budget would
-do. A correct
+accounts for where the wrong answers fall. It does not say what a longer budget would do; the
+test we made, a continuation to \ExtLimit{} tokens, changed accuracy by \ExtFullDiff{} points for
+full fine-tuning and \ExtLoraDiff{} for LoRA, so a longer budget does not restore it. A correct
 answer cost between \CostRatioLow{} and \CostRatioHigh{} times more tokens than from the base
 model. At 1.5B the one LoRA run lost \DeltaLarge{} points, a smaller loss than the 0.5B LoRA
 run of the same subset and seed.
+
+\paragraph{Where the loss comes from.} The main runs cannot say whether the long traces or the
+fine-tuning itself lowers the accuracy. In the post-hoc control, full fine-tuning on short
+solutions ended \CtlBaseSeedDiff{} points from the seed-0 evaluation of the base model (the
+reference of RQ1; \CtlBaseDiff{} from the mean of its four evaluations, the reference of the
+rule) and \CtlLongDiff{} points from the matched run on long traces, so the rule gives ``\CtlDecision{}'': in this recipe the long traces
+added no further loss beyond that seen after fine-tuning on short solutions. A longer budget did not restore the accuracy either
+(\ExtFullDiff{} and \ExtLoraDiff{} points). The control varies the source and style of the
+traces together with their length, so it does not isolate length.
 
 \paragraph{Adapter choice and noise.} We did not find that LoRA degrades less than full
 fine-tuning: the matched difference is \LoraMinusFull{} points [\LoraMinusFullLow{},
@@ -437,44 +703,50 @@ the two kinds of adaptation. The validation loss of full fine-tuning
 (Figure~\ref{fig:training.pdf}) rises after step \ValidationRiseStep{}, in epoch
 \ValidationRiseEpoch{}, from \ValidationFullBefore{} to \ValidationFullEnd{} at the end of
 training; that of LoRA also rises, but less, from \ValidationLoraBefore{} to
-\ValidationLoraEnd{} (means over the six runs of each method). The evaluation itself is noisy: repeated evaluations of the same
-model have a standard deviation of \MeasuredNoiseFull{} points, more than the
-\AnalyticNoiseFull{} points that independent sampling of answers would give. The variation between training runs of one type
+\ValidationLoraEnd{} (means over the six runs of each method). The evaluation itself is noisy, but not equally for every model: repeated evaluations of
+the base model have a standard deviation of \NoiseBaseSd{} points, more than the
+\AnalyticNoiseFull{} points that independent sampling of answers would give, whereas those of
+the one trained model that was evaluated repeatedly have \NoiseTrainedSd{} points, below that
+value; the pooled estimate of \MeasuredNoiseFull{} points is mostly that of the base model
+(Section~\ref{sec:method}; RQ2 in Section~\ref{sec:results}). The variation between training runs of one type
 could not be told apart from this noise, yet single runs reversed some comparisons between
 methods and between data subsets. A drop as large as the one
 above is far outside this noise; differences of a point or two between single runs are not.
 
-\paragraph{Quantization.} Quantization did cost accuracy for some schemes. In this serving
-stack (vLLM \VllmVersion{} Triton path with our scale patch), FP8 weights cost nothing we could
-detect, the FP8 key-value cache cost the base and LoRA models several points (\QuantBaseKv{}
+\paragraph{Quantization.} Quantization did cost accuracy for some schemes: FP8 weights cost
+nothing we could detect, the FP8 key-value cache cost the base and LoRA models several points (\QuantBaseKv{}
 and \QuantLoraKv{}) and 4-bit AWQ the most (\QuantBaseAwq{} for the base model). The data do not
 show that the loss was concentrated in long answers: the long-minus-short interval was below
 zero in \QuantPreLongWorse{} of \QuantPreVariants{} preregistered pairs of model and scheme
 (\QuantPostLongWorse{} of \QuantPostVariants{} post-hoc pairs), so the hypothesis of RQ5 is not
 supported in this setup. The longest tercile has little accuracy to lose after training
 (\QuantLongFloorLow{} to \QuantLongFloorHigh\% in bf16), so this measurement cannot say whether
-quantization hurts the long answers of a model that solves more of them.
+quantization hurts the long answers of a model that solves more of them. The result for RQ5b
+is therefore a weak test of the hypothesis, not evidence against it.
 
 \paragraph{What we did not measure.} We studied supervised fine-tuning only; reinforcement
-learning, mixed or shorter traces and other training methods were not tried, nor other model
-families, math benchmarks beyond the three used, or other domains. The truncation share is
-an accounting of how answers end before and after training, not a test of what would happen
-if responses were allowed to finish. Each method used one learning rate, the LoRA one
+learning, mixed traces and other training methods were not tried (shorter solutions only in the
+post-hoc control), nor other model
+families, math benchmarks beyond the three used, or other domains. Each method used one learning rate, the LoRA one
 chosen by validation loss in a pilot; we ran the larger model once and measured quantization
 on one model per type.
 The system measurements describe the GPUs and software versions named in the tables.
 
 \section{Conclusion}
 Under rules fixed before training, long chain-of-thought fine-tuning of Qwen2.5-0.5B-Instruct
-lowered MATH-500 accuracy in every full run, and the rise in responses that never finish
-was larger than the loss itself, an accounting that does not show that a longer budget would
-restore the accuracy; LoRA did not degrade less than full fine-tuning. Run-to-run variation
-could not be distinguished from evaluation noise (ratios \SigmaRatioFull{} and
-\SigmaRatioLora{}), although single pairs of runs reversed some comparisons between adapters
-and between data subsets, so differences of a point or two between single runs should not be
-read as effects. In this serving stack (vLLM \VllmVersion{} Triton path with our scale patch),
-quantization lost accuracy in some schemes, but the data do not show a specific loss for long
-answers, whose bf16 accuracy leaves little to lose.
+lowered MATH-500 accuracy in every full run (RQ1: \VerdictOne{}), and LoRA did not degrade less
+(RQ3: \VerdictThree{}; an advantage of \SmallestEffect{} points is excluded). Run-to-run variation
+could not be distinguished from evaluation noise with six runs per type (RQ2: ``\VerdictTwo{}''),
+although single pairs of runs reversed some comparisons between adapters and between data subsets,
+so differences of a point or two between single runs should not be read as effects. The rise in
+responses that never finish was larger than the loss itself (RQ4: \VerdictFour{}), but continuing
+them to \ExtLimit{} tokens did not restore the accuracy: a longer budget is not a remedy for these
+models. A post-hoc control gives ``\CtlDecision{}'' for full fine-tuning: long traces added no further
+loss in this recipe, and fine-tuning on short solutions lowered the accuracy as well. A correct answer cost \CostRatioLow{} to \CostRatioHigh{}
+times more tokens than from the base model (RQ5); quantization lost accuracy in some schemes, most
+with 4-bit AWQ, and the data do not show a specific loss for long answers, whose bf16 accuracy
+leaves little to lose. The one 1.5B LoRA run lost less than its 0.5B counterpart (RQ6,
+exploratory).
 
 \section{Limitations}
 \begin{itemize}
@@ -483,23 +755,43 @@ answers, whose bf16 accuracy leaves little to lose.
 \item Few runs give wide intervals and imprecise variance components.
 \item LoRA and full fine-tuning differ in learning rate and effective rank. The learning
 rate of full fine-tuning was not tuned; that of LoRA was chosen with a pilot.
-\item There is no control with short chain-of-thought data, so we cannot say whether the
-degradation comes from the long traces or from supervised fine-tuning on this data.
+\item The control with short solutions was added after the main results (post-hoc); its
+matched long arm is a single run, its problem set differs from subset~1, and the short arm
+overfits heavily, so it speaks only to this recipe.
 \item The last checkpoint was used, without early stopping, although the validation loss of
-full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}).
+full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}). Only the last
+checkpoint of each run was kept; a checkpoint from before the rise, at step \ValidationRiseStep{},
+was not saved, so the effect of the overfitting in the last epoch could not be separated from
+that of the fine-tuning itself, in the main runs or in the short-solution control, where the
+rise is strongest.
 \item The preregistration is in the repository, fixed by git tags, and not in an independent
-registry, so its timing cannot be checked outside the repository history; it was amended
-three times before any trained model was evaluated (Appendix~\ref{app:dev}).
+registry, so its timing cannot be checked outside the repository history. Two of the tags
+are annotated and the later ones are lightweight, so their dates are those of the commits and
+the author could have set them; the push times of the tags to GitHub are not given here. The
+rules were amended three times before any trained model was evaluated
+(Appendix~\ref{app:dev}).
 \item The contamination filter compares problem texts only; paraphrases, translations and
 overlap in the solutions are not detected.
 \item The benchmarks are small, AMC23 and AIME24 especially.
+\item The grader takes the last boxed answer after the closing think tag. In the hand check of ten
+responses that were correct after the continuation, one concluded that three values are solutions
+and was graded correct because the last boxed one equals the gold answer, so the count of correct
+continued responses may be slightly too high, which would make the gain from a longer budget even
+smaller. The main evaluation uses the same rule. Of its \AuditBoxedCorrect{} correct responses (the base model
+and the twelve main runs of the 0.5B model, \AuditBoxedRuns{} evaluations), \AuditBoxedMulti{}
+(\AuditBoxedShare\%; \AuditBoxedMultiLow{} to \AuditBoxedMultiHigh{} per evaluation) name more than one different boxed value after
+the closing think tag. This is an upper bound on the uncertainty of the rule, not a false-positive
+rate: values are compared as text, so equivalent forms count as different, and a response with
+several values may still commit to its last one. The hand check read the end of each response,
+not every step, and ten responses per direction give no error rate.
 \item GPU computation is not deterministic and the repeat runs may land on other machines.
 \item Each data subset is trained with only one pair of seeds.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
 \item Only supervised fine-tuning was studied; reinforcement learning and other training
 methods are not covered.
-\item The truncation share is not causal; it is an accounting measure that compares the
-rate of unfinished incorrect responses before and after training with the loss of accuracy.
+\item The truncation share is not causal (see the reservations in Section~\ref{sec:results}); the
+one longer budget we tried, \ExtLimit{} tokens, is a single doubling and lies beyond the training
+length.
 \item The quantization comparison uses one model per type (subset 1, seed 1), and most
 trained models answer few questions in the longest tercile, which limits what quantization can
 take from it.
@@ -513,16 +805,26 @@ library, and the query stays quantized without a scale.
 two tables are not comparable row by row.
 \end{itemize}
 
-\section{Reproducibility}
+\section{Reproducibility}\label{sec:repro}
 Code, preregistration, data subset identifiers and analysis are at
 \url{https://github.com/bartuonder/longcot-noise-floor}; models and generations are at
-\url{https://huggingface.co/Bartu0nder}. The tables and figures are rebuilt from the
-released generations on a CPU with \texttt{make reproduce-analysis}. The script
+\url{https://huggingface.co/Bartu0nder}. The dataset repository has the layout of the
+\texttt{results} folder of the code repository: the graded generations and training logs of all
+runs under \texttt{runs/}, the system measurements under \texttt{system/}, and the raw outputs of
+the post-hoc analyses under \texttt{extra/}; the checksums of the last two are in
+\texttt{results/extras-manifest.csv} of the code repository. The tables and figures are rebuilt
+from it on a CPU with \texttt{make reproduce-analysis}, which downloads the dataset into
+\texttt{results}. The short-solution control and its table come from the two short-solution arms
+and the matched long arm under \texttt{extra/}, the continuation to \ExtLimit{} tokens from its
+files under \texttt{extra/} together with the stored token ids of the continued runs under
+\texttt{runs/}, and the system tables from \texttt{system/}. The script
 \texttt{scripts/audit\_numbers.py} recomputes the numbers of the paper independently of
 the analysis code, from the raw generations, the training logs and the system
 measurements, and compares them with the generated macros and tables. It does not repeat
-the grading with Math-Verify, the REML variance components or the teacher-forced
-negative log-likelihood; these are taken from the stored results.
+the grading of the main runs with Math-Verify, the REML variance components or the teacher-forced
+negative log-likelihood; these are taken from the stored results. It does grade the continued
+responses again, with the grader of the study. Without the files under \texttt{extra/} the
+audit skips the steps that need them, counts them and prints ``raw data not in repo''.
 
 \bibliographystyle{plain}
 \bibliography{refs}
@@ -542,7 +844,7 @@ the GPU type and pod in the note of each table.
 \tableif{system_profile_ops}{Operators with the most GPU self time in three profiled
 training steps (eager mode).}
 \tableif{system_quantization_serving}{Weight size and cache capacity of the quantized serving
-runs of the table in the results.}
+runs of Table~\ref{tab:system_quantization}.}
 \tableif{system_kernel_head}{Fused linear and cross-entropy kernels with a trainable output
 head: median time and extra memory by length.}
 \tableif{system_kernel_nohead}{The same kernels with a frozen output head.}

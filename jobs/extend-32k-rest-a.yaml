@@ -1,0 +1,40 @@
+run_id: extend-32k-rest-a
+purpose: 32,768-token continuation of unfinished MATH-500 responses, rest-a (post-hoc)
+gpu_type: NVIDIA A40
+estimated_hours: 1.4
+stages:
+- name: fetch-full-d3-t2
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - serve.fetch
+  - --runs
+  - full-d3-t2
+  - --out
+  - '{volume}/inputs'
+  stall_minutes: 30.0
+- name: extend-full-d3-t2
+  command:
+  - '{venvs}/vllm/bin/python'
+  - -m
+  - eval.extend
+  - --model
+  - '{volume}/inputs/full-d3-t2/model'
+  - --model-id
+  - full-d3-t2
+  - --source
+  - '{volume}/inputs/full-d3-t2/generations/full-d3-t2/math500.raw.jsonl'
+  - --out
+  - '{out}/extend'
+  progress:
+  - extend/full-d3-t2/math500.extend.jsonl
+  stall_minutes: 60.0
+- name: checksums
+  command:
+  - '{venvs}/train/bin/python'
+  - -m
+  - scripts.checksums
+  - write
+  - '{out}'
+  stall_minutes: 30.0
+persistent_gb: 60

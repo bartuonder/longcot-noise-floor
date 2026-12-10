@@ -72,3 +72,33 @@ def test_validation_macros_find_the_largest_rise_and_the_epoch_after_it(tmp_path
     assert (made["ValidationFullBefore"], made["ValidationFullEnd"]) == ("0.620", "0.680")
     assert (made["ValidationLoraBefore"], made["ValidationLoraEnd"]) == ("0.620", "0.636")
     assert tex.validation_macros(tmp_path / "missing", epochs=4) == {}
+
+
+def test_the_audit_skips_the_raw_data_that_is_not_in_the_repository(tmp_path, capsys):
+    audit.SKIPPED.clear()
+    audit.audit_control(None, tmp_path, {})
+    assert audit.audit_extension(tmp_path, {}) == {}
+    audit.audit_hand_check(tmp_path, {}, {})
+    assert audit.SKIPPED == [
+        "short-solution control",
+        "32k continuation",
+        "hand check of the 32k grading",
+    ]
+    assert "raw data not in repo" in capsys.readouterr().out
+    audit.SKIPPED.clear()
+
+
+def test_the_audit_says_when_the_generations_are_missing(tmp_path, capsys):
+    assert audit.main(["--repo", str(tmp_path)]) == 2
+    assert "raw data not in repo" in capsys.readouterr().out
+
+
+def test_several_different_boxed_values_are_counted_in_the_final_part_only():
+    from scripts.report import boxed
+
+    text = r"think \boxed{1} \boxed{2} </think> so \boxed{ 3 } and \boxed{3}"
+    assert not boxed.is_multi(text)
+    assert boxed.is_multi(r"</think> \boxed{\frac{1}{2}} then \boxed{1/2}")
+    assert not boxed.is_multi(r"no tag \boxed{4}")
+    assert audit.boxed_values(r"\boxed{a{b}c} \boxed{ d e }") == ["a{b}c", "de"]
+    assert audit.boxed_values(text) == boxed.boxed_values(text)

@@ -38,17 +38,17 @@ SPECIAL = {
 
 
 def tied_minus(text: str) -> str:
-    """A minus sign before a digit, as `$-$` so that a line cannot end after it.
+    """A minus sign before a digit, as `$-$`: a real minus sign that a line cannot end after.
 
     Text between dollar signs, and a value made with `\\ensuremath`, is already mathematics
     and stays as it is.
     """
     if r"\ensuremath" in text:
         return text
-    parts = text.split("$")
+    parts = text.replace(r"\$", "\0").split("$")  # an escaped dollar sign opens no mathematics
     for k in range(0, len(parts), 2):
         parts[k] = re.sub(r"(?<![\w])-(?=\d)", "$-$", parts[k])
-    return "$".join(parts)
+    return "$".join(parts).replace("\0", r"\$")
 
 
 def escape(text: str) -> str:
@@ -412,11 +412,12 @@ def wrapped_table(
     rows: Sequence[Sequence[str]],
     columns: str | None = None,
     spaced: bool = False,
+    breaking: bool = False,
 ) -> str:
     """A table as wide as the text: short columns keep their width, the others wrap.
 
-    `columns` fixes the columns (see `column_spec`) and `spaced` adds a little space
-    between the rows.
+    `columns` fixes the columns (see `column_spec`), `spaced` adds a little space
+    between the rows and `breaking` lets a table taller than a page continue on the next one.
     """
     if columns:
         align = column_spec(columns)
@@ -426,12 +427,22 @@ def wrapped_table(
         if all(narrow):
             narrow[-1] = False
         align = "".join("l" if short else WRAP + "X" for short in narrow)
-    lines = [rf"\noindent\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    environment = "xltabular" if breaking else "tabularx"
+    lines = []
+    if breaking:
+        # A long table has no caption here, but longtable may still take a table number for
+        # it (it does with the TeX Live that Overleaf uses), so the number is put back.
+        lines += [r"\edef\tablenumberbefore{\arabic{table}}"]
+        lines += [r"\def\theHtable{uncaptioned.\arabic{table}}"]
+    lines += [rf"\noindent\begin{{{environment}}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
+    lines += [r"\endhead"] if breaking else []
     gap = [r"\addlinespace[0.5em]"] if spaced else []
     for k, row in enumerate(rows):
         lines += [" & ".join(row) + r" \\"] + (gap if k < len(rows) - 1 else [])
-    lines += [r"\bottomrule", r"\end{tabularx}", ""]
+    lines += [r"\bottomrule", rf"\end{{{environment}}}"]
+    lines += [r"\setcounter{table}{\tablenumberbefore}"] if breaking else []
+    lines += [""]
     return "\n".join(lines)
 
 
@@ -585,6 +596,7 @@ def markdown_tables(path: Path) -> str:
                 [[inline(c) for c in r] for r in body],
                 columns=options.get("columns"),
                 spaced="spaced" in options,
+                breaking="breaking" in options,
             )
             blocks.append(r"{\small" + "\n" + table + "}\n")
             options.clear()
@@ -729,7 +741,7 @@ def derived(analysis: Path) -> dict[str, str]:
 
 def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str]:
     """Write numbers.tex, the tables and the deviations appendix into `out`."""
-    from scripts.report import detail, system
+    from scripts.report import control, detail, system
 
     analysis, out = Path(analysis), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -739,6 +751,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     values |= settings(Path(docs).parent / "configs/train")
     values |= validation_macros(analysis, int(values["Epochs"]))
     values |= detail.macros(analysis, Path(results), Path(docs).parent)
+    values |= control.macros(analysis)
     lines = [
         rf"\newcommand{{\{name}}}{{{tied_minus(value)}}}" for name, value in sorted(values.items())
     ]
@@ -752,9 +765,11 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "variance": variance_table,
         "reversal": reversal_table,
         "quantization_terciles": detail.terciles_table,
+        "control": control.arms_table,
+        "extension": control.extension_table,
     }
     for name, make in tables.items():
-        atomic_write_text(out / f"table_{name}.tex", make(analysis))
+        atomic_write_text(out / f"table_{name}.tex", tied_minus(make(analysis)))
     notes = {
         "quantization_accuracy": detail.quantization_note(analysis),
         "quantization_terciles": detail.terciles_note(analysis),
@@ -767,21 +782,23 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         stale.unlink()
     for path in sorted((Path(results) / "system").glob("*.csv")):
         for suffix, body, note in system.system_tables(path):
-            atomic_write_text(out / f"system_{path.stem}{suffix}.tex", body)
+            atomic_write_text(out / f"system_{path.stem}{suffix}.tex", tied_minus(body))
             atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", tied_minus(note) + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
-    atomic_write_text(out / "table_rules.tex", rules_table(Path(docs) / "prereg.md"))
-    atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
+    atomic_write_text(out / "table_rules.tex", tied_minus(rules_table(Path(docs) / "prereg.md")))
+    atomic_write_text(
+        out / "deviations.tex", tied_minus(markdown_tables(Path(docs) / "deviations.md"))
+    )
     return values
 
 
 def used_macros(source: str) -> set[str]:
     """Names of generated macros a LaTeX source refers to."""
-    from scripts.report import detail, system
+    from scripts.report import control, detail, system
 
     names = set(VALUE_MACROS) | set(VERDICT_MACROS) | set(DATA_MACROS) | set(SETTING_MACROS)
-    names |= set(DERIVED_NAMES) | set(system.NAMES) | set(detail.NAMES)
+    names |= set(DERIVED_NAMES) | set(system.NAMES) | set(detail.NAMES) | set(control.NAMES)
     names |= {f"{m}Noise{t}" for m in ("Analytic", "Measured") for t in ("Full", "Lora")}
     names |= {f"SigmaRatio{t}{m}" for t in ("Full", "Lora") for m in ("", "Low", "High")}
     return {m for m in re.findall(r"\\([A-Za-z]+)", source) if m in names}

@@ -9,7 +9,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from huggingface_hub import CommitOperationAdd, snapshot_download
+from huggingface_hub import CommitOperationAdd, get_session, snapshot_download
+from huggingface_hub.utils import build_hf_headers
 
 from scripts.checksums import verify_manifest
 from src.common.files import sha256_file
@@ -33,6 +34,31 @@ def require_private(api: Any, repo_id: str) -> None:
     api.create_repo(repo_id, private=True, exist_ok=True)
     if api.repo_info(repo_id).private is not True:
         raise VerificationError(f"{repo_id} is not private; nothing was uploaded")
+
+
+def check_upload_quota(repo_id: str, *, probe_bytes: int = 1 << 20) -> None:
+    """Refuse early when the account cannot store more: ask for an upload slot, send nothing.
+
+    The Git LFS batch endpoint answers 403 when the private storage limit is reached.
+    Asking for a slot for a made-up object stores nothing.
+    """
+    media = "application/vnd.git-lfs+json"
+    body = {
+        "operation": "upload",
+        "transfers": ["basic", "multipart"],
+        "hash_algo": "sha256",
+        "objects": [{"oid": os.urandom(32).hex(), "size": probe_bytes}],
+    }
+    response = get_session().post(
+        f"https://huggingface.co/{repo_id}.git/info/lfs/objects/batch",
+        json=body,
+        headers=build_hf_headers() | {"Accept": media, "Content-Type": media},
+        timeout=30,
+    )
+    if response.status_code != 200:
+        raise VerificationError(
+            f"{repo_id} refuses new files (HTTP {response.status_code}): {response.text[:200]}"
+        )
 
 
 def files_to_upload(run_dir: Path) -> list[Path]:

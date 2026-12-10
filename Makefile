@@ -36,6 +36,7 @@ test:
 # Both run on the CPU from the outputs under results/runs.
 analyze:
 	$(PY) -m scripts.report.analyze
+	$(PY) -m scripts.report.control
 
 report: analyze
 	$(PY) -m scripts.report.figures
