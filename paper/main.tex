@@ -83,8 +83,8 @@ of the unfinished responses to \ExtLimit{} tokens, to ask whether a longer budge
 accuracy. In short: degradation appears (RQ1: \VerdictOne{}); LoRA does not degrade less (RQ3:
 \VerdictThree{}); run-to-run variation could not be told apart from evaluation noise with six runs
 per type (RQ2: ``\VerdictTwo{}''); the loss is \VerdictFour{} by the preregistered accounting
-(RQ4), but a longer budget does not restore the accuracy; the control gives ``\CtlDecision{}'' for
-full fine-tuning; a correct answer costs more tokens, and quantization costs accuracy in some
+(RQ4), but a longer budget does not restore the accuracy; in the control, long traces add
+no further loss in this recipe (full fine-tuning only); a correct answer costs more tokens, and quantization costs accuracy in some
 schemes without a specific loss for long answers (RQ5); and the one 1.5B run lost less (RQ6).
 Section~\ref{sec:results} gives the verdicts and states the reservations once.
 
