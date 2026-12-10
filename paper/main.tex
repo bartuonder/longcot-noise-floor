@@ -49,21 +49,21 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 \maketitle
 
 \begin{abstract}
-Fine-tuning small models on long chain-of-thought traces was reported to lower their math
-accuracy. We repeat this for Qwen2.5-0.5B-Instruct at one training size, \SubsetSize{} examples,
-with full fine-tuning and LoRA, several subsets and seeds, and rules fixed by git tags before
-evaluation. On MATH-500 (base accuracy \BaseAccuracy\%), full fine-tuning changes accuracy by
-\DeltaFull{} points and LoRA by \DeltaLora{} (RQ1: \VerdictOne{}); LoRA does not degrade less
-(RQ3: \VerdictThree{}; a \SmallestEffect{}-point advantage is excluded). Six runs per type could
-not separate run-to-run variation from evaluation noise (RQ2: ``\VerdictTwo{}''). The rise in
-unfinished, incorrect responses is \TruncationShare{} times the loss of accuracy (RQ4:
-\VerdictFour{}), yet continuing them to \ExtLimit{} tokens changes accuracy by only
-\ExtFullDiff{} (full) and \ExtLoraDiff{} (LoRA) points. In a post-hoc control, full fine-tuning on
-short solutions ends \CtlBaseSeedDiff{} points from the same base and \CtlLongDiff{} from a
-matched run on long traces: long traces add no further loss in this recipe, for full fine-tuning
-only, one matched long run (one seed) and a short arm that overfit. A correct answer costs
-\CostRatioLow{} to \CostRatioHigh{} times the base model's tokens (RQ5); quantization costs
-accuracy in some schemes, most with 4-bit AWQ; one 1.5B LoRA run lost less (RQ6, exploratory).
+Fine-tuning small models on long chain-of-thought traces was reported to lower their math accuracy.
+We repeat this for Qwen2.5-0.5B-Instruct at one training size, \SubsetSize{} examples, with full
+fine-tuning and LoRA, several subsets and seeds, and rules fixed by git tags before evaluation. On
+MATH-500 (base accuracy \BaseAccuracy\%), full fine-tuning changes accuracy by \DeltaFull{} points
+and LoRA by \DeltaLora{} (RQ1: \VerdictOne{}); LoRA does not degrade less (RQ3: \VerdictThree{}; a
+\mbox{\SmallestEffect{}-point} advantage is excluded). Six runs per type could not separate
+run-to-run variation from evaluation noise (RQ2: ``\VerdictTwo{}''). The rise in unfinished,
+incorrect responses is \TruncationShare{} times the loss of accuracy (RQ4: \VerdictFour{}), yet
+continuing them to \ExtLimit{} tokens changes accuracy by only \ExtFullDiff{} (full) and
+\ExtLoraDiff{} (LoRA) points. In a post-hoc control, full fine-tuning on short solutions ends
+\CtlBaseSeedDiff{} points from the same base and \CtlLongDiff{} from a matched run on long traces:
+long traces add no further loss in this recipe (full fine-tuning only; one matched long run, one
+seed; the short arm overfit). A correct answer costs \CostRatioLow{} to \CostRatioHigh{} times the
+base model's tokens (RQ5); quantization costs accuracy in some schemes, most with 4-bit AWQ; one
+1.5B LoRA run lost less (RQ6, exploratory).
 \end{abstract}
 
 \section{Introduction}
