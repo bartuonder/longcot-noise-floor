@@ -45,6 +45,7 @@
 
 ## Post-hoc additions
 
+<!-- tex: breaking -->
 | Date | Addition | Status of the result |
 | --- | --- | --- |
 | 2026-12-07 | The base-model sanity band of `prereg-v1.2`. | Chosen after the first base evaluations were seen, so post-hoc; a plausibility check that no decision rule uses. |

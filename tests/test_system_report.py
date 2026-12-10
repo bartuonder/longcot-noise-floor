@@ -20,6 +20,13 @@ def test_wide_markdown_tables_wrap_inside_the_text_width():
     assert only_short.count("X") == 1  # the last column wraps when all are short
 
 
+def test_a_breaking_table_can_continue_on_the_next_page():
+    made = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]], breaking=True)
+    assert r"\begin{xltabular}{\linewidth}" in made and r"\end{xltabular}" in made
+    assert made.index(r"\midrule") < made.index(r"\endhead") < made.index("2026-12-07")
+    assert "tabularx}" not in made.replace("xltabular}", "")
+
+
 def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     body, note = system.system_table(SYSTEM / "quantization.csv", "quantization")
     assert r"\makecell[r]{Accuracy \\ (\%)}" in body and "tokens/s" in body

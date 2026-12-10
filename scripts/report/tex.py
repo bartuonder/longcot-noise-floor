@@ -412,11 +412,12 @@ def wrapped_table(
     rows: Sequence[Sequence[str]],
     columns: str | None = None,
     spaced: bool = False,
+    breaking: bool = False,
 ) -> str:
     """A table as wide as the text: short columns keep their width, the others wrap.
 
-    `columns` fixes the columns (see `column_spec`) and `spaced` adds a little space
-    between the rows.
+    `columns` fixes the columns (see `column_spec`), `spaced` adds a little space
+    between the rows and `breaking` lets a table taller than a page continue on the next one.
     """
     if columns:
         align = column_spec(columns)
@@ -426,12 +427,14 @@ def wrapped_table(
         if all(narrow):
             narrow[-1] = False
         align = "".join("l" if short else WRAP + "X" for short in narrow)
-    lines = [rf"\noindent\begin{{tabularx}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    environment = "xltabular" if breaking else "tabularx"
+    lines = [rf"\noindent\begin{{{environment}}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
+    lines += [r"\endhead"] if breaking else []
     gap = [r"\addlinespace[0.5em]"] if spaced else []
     for k, row in enumerate(rows):
         lines += [" & ".join(row) + r" \\"] + (gap if k < len(rows) - 1 else [])
-    lines += [r"\bottomrule", r"\end{tabularx}", ""]
+    lines += [r"\bottomrule", rf"\end{{{environment}}}", ""]
     return "\n".join(lines)
 
 
@@ -585,6 +588,7 @@ def markdown_tables(path: Path) -> str:
                 [[inline(c) for c in r] for r in body],
                 columns=options.get("columns"),
                 spaced="spaced" in options,
+                breaking="breaking" in options,
             )
             blocks.append(r"{\small" + "\n" + table + "}\n")
             options.clear()
