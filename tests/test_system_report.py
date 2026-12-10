@@ -35,6 +35,15 @@ def test_a_breaking_table_can_continue_on_the_next_page():
     assert "tabularx}" not in made.replace("xltabular}", "")
 
 
+def test_a_breaking_table_does_not_take_a_table_number():
+    made = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]], breaking=True)
+    saved = made.index(r"\edef\tablenumberbefore{\arabic{table}}")
+    restored = made.index(r"\setcounter{table}{\tablenumberbefore}")
+    assert saved < made.index(r"\begin{xltabular}") < made.index(r"\end{xltabular}") < restored
+    plain = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]])
+    assert "tablenumberbefore" not in plain
+
+
 def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     body, note = system.system_table(SYSTEM / "quantization.csv", "quantization")
     assert r"\makecell[r]{Accuracy \\ (\%)}" in body and "tokens/s" in body

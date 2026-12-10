@@ -428,13 +428,21 @@ def wrapped_table(
             narrow[-1] = False
         align = "".join("l" if short else WRAP + "X" for short in narrow)
     environment = "xltabular" if breaking else "tabularx"
-    lines = [rf"\noindent\begin{{{environment}}}{{\linewidth}}{{{align}}}", r"\toprule"]
+    lines = []
+    if breaking:
+        # A long table has no caption here, but longtable may still take a table number for
+        # it (it does with the TeX Live that Overleaf uses), so the number is put back.
+        lines += [r"\edef\tablenumberbefore{\arabic{table}}"]
+        lines += [r"\def\theHtable{uncaptioned.\arabic{table}}"]
+    lines += [rf"\noindent\begin{{{environment}}}{{\linewidth}}{{{align}}}", r"\toprule"]
     lines += [" & ".join(header) + r" \\", r"\midrule"]
     lines += [r"\endhead"] if breaking else []
     gap = [r"\addlinespace[0.5em]"] if spaced else []
     for k, row in enumerate(rows):
         lines += [" & ".join(row) + r" \\"] + (gap if k < len(rows) - 1 else [])
-    lines += [r"\bottomrule", rf"\end{{{environment}}}", ""]
+    lines += [r"\bottomrule", rf"\end{{{environment}}}"]
+    lines += [r"\setcounter{table}{\tablenumberbefore}"] if breaking else []
+    lines += [""]
     return "\n".join(lines)
 
 
