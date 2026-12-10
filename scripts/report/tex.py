@@ -38,17 +38,17 @@ SPECIAL = {
 
 
 def tied_minus(text: str) -> str:
-    """A minus sign before a digit, as `$-$` so that a line cannot end after it.
+    """A minus sign before a digit, as `$-$`: a real minus sign that a line cannot end after.
 
     Text between dollar signs, and a value made with `\\ensuremath`, is already mathematics
     and stays as it is.
     """
     if r"\ensuremath" in text:
         return text
-    parts = text.split("$")
+    parts = text.replace(r"\$", "\0").split("$")  # an escaped dollar sign opens no mathematics
     for k in range(0, len(parts), 2):
         parts[k] = re.sub(r"(?<![\w])-(?=\d)", "$-$", parts[k])
-    return "$".join(parts)
+    return "$".join(parts).replace("\0", r"\$")
 
 
 def escape(text: str) -> str:
@@ -760,7 +760,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "control": control.arms_table,
     }
     for name, make in tables.items():
-        atomic_write_text(out / f"table_{name}.tex", make(analysis))
+        atomic_write_text(out / f"table_{name}.tex", tied_minus(make(analysis)))
     notes = {
         "quantization_accuracy": detail.quantization_note(analysis),
         "quantization_terciles": detail.terciles_note(analysis),
@@ -773,7 +773,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         stale.unlink()
     for path in sorted((Path(results) / "system").glob("*.csv")):
         for suffix, body, note in system.system_tables(path):
-            atomic_write_text(out / f"system_{path.stem}{suffix}.tex", body)
+            atomic_write_text(out / f"system_{path.stem}{suffix}.tex", tied_minus(body))
             atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", tied_minus(note) + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))

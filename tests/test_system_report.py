@@ -20,6 +20,14 @@ def test_wide_markdown_tables_wrap_inside_the_text_width():
     assert only_short.count("X") == 1  # the last column wraps when all are short
 
 
+def test_negative_numbers_get_a_real_minus_sign_but_names_keep_their_hyphen():
+    body = r"base-0.5b & -15.9 & [-18.3, +0.9] & \$0.89 & 2026-12-07 & $x^{-1}$ & -2 \\"
+    made = tex.tied_minus(body)
+    assert made.count("$-$") == 3 and "base-0.5b" in made and "2026-12-07" in made
+    assert r"\$0.89" in made and "$x^{-1}$" in made
+    assert r"$-$15.9" in made and r"[$-$18.3" in made and r"& $-$2" in made
+
+
 def test_a_breaking_table_can_continue_on_the_next_page():
     made = tex.wrapped_table(["Date", "Change"], [["2026-12-07", "text"]], breaking=True)
     assert r"\begin{xltabular}{\linewidth}" in made and r"\end{xltabular}" in made
