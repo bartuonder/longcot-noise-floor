@@ -475,8 +475,8 @@ arm, that is, below it. The matched long arm minus the original run on subset~1 
 fixed beforehand: they resample questions and add the run-to-run variation of the six main full
 runs, and the one against the mean of the four evaluations also the uncertainty of that mean. The
 rule, which uses the mean of the four, then gives
-``\CtlDecision{}'': in this recipe the long traces add no harm beyond that of the fine-tuning
-itself, and the fall in accuracy comes with fine-tuning on either kind of data. The interval of
+``\CtlDecision{}'': in this recipe the long traces add no further loss beyond that seen
+after fine-tuning on short solutions, and fine-tuning on short solutions lowers the accuracy as well. The interval of
 the third comparison includes zero, but it extends below minus \SmallestEffect{} points, so by
 the rule the problem mix counts as \CtlMixVerdict{}.
 
@@ -664,7 +664,7 @@ fine-tuning itself lowers the accuracy. In the post-hoc control, full fine-tunin
 solutions ended \CtlBaseSeedDiff{} points from the seed-0 evaluation of the base model (the
 reference of RQ1; \CtlBaseDiff{} from the mean of its four evaluations, the reference of the
 rule) and \CtlLongDiff{} points from the matched run on long traces, so the rule gives ``\CtlDecision{}'': in this recipe the long traces
-added no harm beyond that of the fine-tuning. A longer budget did not restore the accuracy either
+added no further loss beyond that seen after fine-tuning on short solutions. A longer budget did not restore the accuracy either
 (\ExtFullDiff{} and \ExtLoraDiff{} points). The control varies the source and style of the
 traces together with their length, so it does not isolate length.
 
@@ -711,9 +711,8 @@ although single pairs of runs reversed some comparisons between adapters and bet
 so differences of a point or two between single runs should not be read as effects. The rise in
 responses that never finish was larger than the loss itself (RQ4: \VerdictFour{}), but continuing
 them to \ExtLimit{} tokens did not restore the accuracy: a longer budget is not a remedy for these
-models. A post-hoc control gives ``\CtlDecision{}'' for full fine-tuning: long traces added no harm
-beyond that of the fine-tuning itself in this recipe, and the fall in accuracy comes with
-fine-tuning on short solutions as well. A correct answer cost \CostRatioLow{} to \CostRatioHigh{}
+models. A post-hoc control gives ``\CtlDecision{}'' for full fine-tuning: long traces added no further
+loss in this recipe, and fine-tuning on short solutions lowered the accuracy as well. A correct answer cost \CostRatioLow{} to \CostRatioHigh{}
 times more tokens than from the base model (RQ5); quantization lost accuracy in some schemes, most
 with 4-bit AWQ, and the data do not show a specific loss for long answers, whose bf16 accuracy
 leaves little to lose. The one 1.5B LoRA run lost less than its 0.5B counterpart (RQ6,
