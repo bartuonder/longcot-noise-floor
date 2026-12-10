@@ -165,3 +165,10 @@ def test_audit_macros_count_the_hand_check(tmp_path):
     assert found["AuditNoAnswer"] == "1" and found["AuditWrongConfirmed"] == "2"
     assert found["AuditSwapN"] == "4" and found["AuditSwapFlipped"] == "3"
     assert control.audit_macros(tmp_path / "none")["AuditSwapN"] == control.MISSING
+
+
+def test_the_limit_of_the_continuation_is_the_one_that_was_run():
+    from eval import extend
+
+    assert control.EXTENSION_LIMIT == extend.TOTAL_LIMIT
+    assert control.extension_macros(Path("none"))["ExtLimit"] == "32,768"

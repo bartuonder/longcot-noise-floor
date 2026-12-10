@@ -205,6 +205,7 @@ CONTROL_MACROS |= {
 
 # Per method: runs counted, change in accuracy (mean and range over runs, in points) and the
 # continued responses by outcome (summed over runs).
+EXTENSION_LIMIT = 32768  # prompt and response together; `eval.extend.TOTAL_LIMIT` (tested)
 MAIN_SOURCE = "cn_k12"  # the source that makes up most of the short set
 EXTENSION_METHODS = {"Base": "base-0.5b", "Full": "full-", "Lora": "lora-"}
 EXTENSION_NAMES = tuple(
@@ -253,6 +254,7 @@ NAMES = (
     "CtlDecisionText",
     "CtlMixVerdict",
     "CtlSourceName",
+    "ExtLimit",
     *EXTENSION_NAMES,
     *EXTENSION_TOTAL_NAMES,
     *AUDIT_NAMES,
@@ -292,6 +294,7 @@ def extension_macros(analysis: Path) -> dict[str, str]:
     result = dict.fromkeys(EXTENSION_NAMES, MISSING)
     result["ExtRunsDone"] = str(len(rows)) if rows else MISSING
     result["ExtRunsExpected"] = str(sum(EXTENSION_EXPECTED.values()))
+    result["ExtLimit"] = f"{EXTENSION_LIMIT:,}"
     result |= dict.fromkeys(EXTENSION_TOTAL_NAMES, MISSING)
     if rows and all(key in rows[0] for key in EXTENSION_TOTALS.values()):
         for name, column in EXTENSION_TOTALS.items():
