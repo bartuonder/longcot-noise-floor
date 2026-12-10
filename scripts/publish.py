@@ -48,8 +48,10 @@ QWEN_CITATION = (
 SOURCES = (
     "That card says the problems come from NuminaMath 1.5 "
     "(https://huggingface.co/datasets/AI-MO/NuminaMath-1.5, Apache-2.0 on its card, which "
-    "gives no license per source) and that the traces were produced by DeepSeek-R1. The "
-    "OpenR1 card does not state a license for DeepSeek-R1, and none is claimed here."
+    "gives no license per source) and that the traces were produced by DeepSeek-R1 "
+    "(https://huggingface.co/deepseek-ai/DeepSeek-R1; MIT License, Copyright (c) 2023 "
+    "DeepSeek, as its model card and LICENSE file state; the card says the series allows "
+    "derivative works, including distillation for training other LLMs)."
 )
 WARNING = (
     "**Research output. Do not use this for anything but studying it.** It comes from a "
