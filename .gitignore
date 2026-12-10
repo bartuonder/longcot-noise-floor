@@ -33,3 +33,6 @@ results/extra/short-partial.json
 # The readings and counts are tracked in results/analysis/audit_continuation.csv.
 results/extra/audit-samples-32k.md
 results/extra/audit-samples-32k-grading.md
+
+# Copy of the fp32 final weights of the matched long arm (2 GB), kept only locally.
+results/extra/longmatch-train-final/
