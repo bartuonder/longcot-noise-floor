@@ -1,6 +1,7 @@
 # Verification log
 
-Facts checked against primary sources. All entries dated 2026-12-07.
+Facts checked against primary sources. Entries are of 2026-12-07 unless a heading or the entry
+gives another date.
 
 ## Through the Valley (the replicated study)
 
@@ -31,7 +32,8 @@ Values read from Figures 1 and 11 (plot reading, about 0.2 points of precision):
 For Qwen2.5-1.5B-Instruct, MATH500 reads 53.2 (base) and 41.4 (8k).
 
 Inconsistency: the text says 0.5B ends at 11% after 220k examples, while Figure 1
-shows about 12.9%. This project cites the figure and says so.
+shows about 12.9%. Superseded on 2026-12-10: the paper quotes only written numbers and no plot
+reading (see "Through the Valley, numbers written in the text" below).
 
 ## Related work
 
@@ -59,6 +61,10 @@ generation defaults. Inference must override all four.
 Reported MATH scores of the base instruct models (Qwen2.5 technical report,
 <https://arxiv.org/abs/2412.15115>, Table 10): 34.4 (0.5B) and 55.2 (1.5B). The
 protocol differs from MATH-500 avg@4.
+
+These two scores were read from Table 10 of the report's PDF on 2026-12-09. The
+table gives no sampling settings or prompt, so the scores are context for our MATH-500 base
+accuracies, not a check of them; the sanity band of preregistration v1.2 is post-hoc.
 
 ## Datasets
 
@@ -104,10 +110,6 @@ Sources: <https://docs.runpod.io> (REST v2 reference, pods, storage, billing).
 | Spot pods | No interruptible option in API v2. |
 | Registry | Private images use a stored registry credential id. |
 | Account | Hourly spend limit 80 USD (`GET /account/limits`). No documented pod or GPU count limit. Auto-reload is a console-only setting. |
-
-The two reported scores above were read from Table 10 of the report's PDF on 2026-12-09. The
-table gives no sampling settings or prompt, so the scores are context for our MATH-500 base
-accuracies, not a check of them; the sanity band of preregistration v1.2 is post-hoc.
 
 ## Timing of the preregistration tags (2026-12-10)
 
