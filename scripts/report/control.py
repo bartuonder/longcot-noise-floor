@@ -400,6 +400,16 @@ def extension_table(analysis: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+NOTE_CONTROL = (
+    "1 step skipped: raw data not in repo (results/extra/short, longmatch); "
+    "short-solution control not recomputed, committed CSV files kept"
+)
+NOTE_EXTENSION = (
+    "1 step skipped: raw data not in repo (results/extra/extend); "
+    "32k continuation not recomputed, committed extension.csv kept"
+)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=Path("results/runs"))
@@ -410,9 +420,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         write_control(args.runs, args.extra, args.analysis)
         print("short-solution control: control_values.csv and control_arms.csv written")
     else:
-        print("no raw outputs of the short-solution control; the committed CSV files are kept")
+        print(NOTE_CONTROL)
+
     done = write_extension(args.extra, args.analysis)
-    print(f"32k continuation: {done} runs in extension.csv" if done else "no 32k summaries found")
+    if done:
+        print(f"32k continuation: {done} runs in extension.csv")
+    else:
+        print(NOTE_EXTENSION)
 
 
 if __name__ == "__main__":

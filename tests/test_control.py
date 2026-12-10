@@ -192,3 +192,13 @@ def test_extension_table_has_one_row_per_run(tmp_path):
     body = control.extension_table(tmp_path)
     assert "full-d1-t1 & 387 & 158 & 67 & 162 & 14.8 & 15.0 & +0.30 \\\\" in body
     assert control.extension_table(tmp_path / "none").count("\\\\") == 1
+
+
+def test_the_report_says_which_steps_it_skipped_without_the_raw_outputs(tmp_path, capsys):
+    from scripts.report import control
+
+    control.main(
+        ["--runs", str(tmp_path), "--extra", str(tmp_path / "extra"), "--analysis", str(tmp_path)]
+    )
+    out = capsys.readouterr().out
+    assert control.NOTE_CONTROL in out and control.NOTE_EXTENSION in out
