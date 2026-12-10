@@ -2,6 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Long-CoT Degradation in Small Models"
 type: software
+version: "1.0"
+date-released: "2026-12-10"
 authors:
   - given-names: Bartu
     family-names: Önder
