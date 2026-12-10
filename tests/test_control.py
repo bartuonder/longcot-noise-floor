@@ -100,6 +100,21 @@ def test_extension_macros_follow_the_runs_that_are_present(tmp_path):
     assert found["ExtFullContinued"] == "809"
     assert found["ExtFullFinished"] == "292"
     assert found["ExtLoraRuns"] == control.MISSING
+    assert found["ExtAllContinued"] == control.MISSING  # the file has no counts of correct answers
+
+    write_csv(
+        tmp_path / "extension.csv",
+        [
+            row("full-d1-t1", 0.1475, 0.1505, 387, 158, 67, 162)
+            | {"continued_correct": 5, "continued_gained": 6, "continued_lost": 1},
+            row("lora-d1-t1", 0.13, 0.13, 300, 40, 90, 170)
+            | {"continued_correct": 2, "continued_gained": 2, "continued_lost": 0},
+        ],
+    )
+    found = control.extension_macros(tmp_path)
+    assert found["ExtAllContinued"] == "687" and found["ExtAllFinished"] == "198"
+    assert found["ExtAllCorrect"] == "7" and found["ExtAllGained"] == "8"
+    assert found["ExtAllLost"] == "1"
 
 
 def test_arms_table_has_one_row_per_arm(tmp_path):

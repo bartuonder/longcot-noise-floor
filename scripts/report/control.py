@@ -221,12 +221,22 @@ EXTENSION_NAMES = tuple(
     )
 )
 EXTENSION_EXPECTED = {"Base": 1, "Full": 6, "Lora": 6}
+# Over all runs: the continued responses, those that finished and those that finished correct.
+EXTENSION_TOTALS = {
+    "Continued": "continued",
+    "Finished": "continued_finished",
+    "Correct": "continued_correct",
+    "Gained": "continued_gained",
+    "Lost": "continued_lost",
+}
+EXTENSION_TOTAL_NAMES = tuple(f"ExtAll{name}" for name in EXTENSION_TOTALS)
 NAMES = (
     *CONTROL_MACROS,
     "CtlDecision",
     "CtlDecisionText",
     "CtlMixVerdict",
     *EXTENSION_NAMES,
+    *EXTENSION_TOTAL_NAMES,
     "ExtRunsDone",
     "ExtRunsExpected",
 )
@@ -260,6 +270,10 @@ def extension_macros(analysis: Path) -> dict[str, str]:
     result = dict.fromkeys(EXTENSION_NAMES, MISSING)
     result["ExtRunsDone"] = str(len(rows)) if rows else MISSING
     result["ExtRunsExpected"] = str(sum(EXTENSION_EXPECTED.values()))
+    result |= dict.fromkeys(EXTENSION_TOTAL_NAMES, MISSING)
+    if rows and all(key in rows[0] for key in EXTENSION_TOTALS.values()):
+        for name, column in EXTENSION_TOTALS.items():
+            result[f"ExtAll{name}"] = f"{sum(int(float(r[column])) for r in rows):,}"
     for method, prefix in EXTENSION_METHODS.items():
         mine = [r for r in rows if r["run_id"].startswith(prefix)]
         if not mine:
