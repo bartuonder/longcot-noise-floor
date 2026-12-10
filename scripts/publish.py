@@ -46,7 +46,7 @@ QWEN_CITATION = (
     "(arXiv:2412.15115) from users of the model."
 )
 SOURCES = (
-    "That card says the problems come from NuminaMath 1.5 "
+    "The OpenR1-Math-220k card says the problems come from NuminaMath 1.5 "
     "(https://huggingface.co/datasets/AI-MO/NuminaMath-1.5, Apache-2.0 on its card, which "
     "gives no license per source) and that the traces were produced by DeepSeek-R1 "
     "(https://huggingface.co/deepseek-ai/DeepSeek-R1; MIT License, Copyright (c) 2023 "
