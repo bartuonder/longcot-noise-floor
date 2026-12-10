@@ -1,0 +1,14 @@
+run_id,correct,multi_boxed
+base-0.5b,616,1
+full-d1-t1,295,1
+full-d1-t2,270,1
+full-d2-t1,298,5
+full-d2-t2,280,3
+full-d3-t1,272,4
+full-d3-t2,255,2
+lora-d1-t1,277,2
+lora-d1-t2,234,0
+lora-d2-t1,263,1
+lora-d2-t2,282,3
+lora-d3-t1,270,1
+lora-d3-t2,270,2
