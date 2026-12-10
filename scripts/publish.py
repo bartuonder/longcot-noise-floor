@@ -40,6 +40,17 @@ META_FIELDS = (
 )
 HARDWARE_FIELDS = ("gpus", "pod_id", "torch", "cuda", "driver")
 SECRETS = re.compile(r"\b(hf_[A-Za-z0-9]{30,}|ghp_[A-Za-z0-9]{30,}|rpa_[A-Za-z0-9]{30,})\b")
+QWEN_NOTICE = "Copyright 2024 Alibaba Cloud"
+QWEN_CITATION = (
+    "The Qwen2.5 card invites a citation of the Qwen2.5 Technical Report "
+    "(arXiv:2412.15115) from users of the model."
+)
+SOURCES = (
+    "That card says the problems come from NuminaMath 1.5 "
+    "(https://huggingface.co/datasets/AI-MO/NuminaMath-1.5, Apache-2.0 on its card, which "
+    "gives no license per source) and that the traces were produced by DeepSeek-R1. The "
+    "OpenR1 card does not state a license for DeepSeek-R1, and none is claimed here."
+)
 WARNING = (
     "**Research output. Do not use this for anything but studying it.** It comes from a "
     "replication of the loss of accuracy that small models show after fine-tuning on long "
@@ -221,8 +232,16 @@ def model_card(
         "",
         "## Licenses and links",
         "",
-        f"The base model and `{TRAINING_DATA}` are published under Apache-2.0, and so is this "
-        f"model. Code, preregistration and paper source: {CODE}.",
+        f"This model is a modified version of `{base}` ({QWEN_NOTICE}, Apache-2.0; license at "
+        f"https://huggingface.co/{base}/blob/main/LICENSE), "
+        f"{'an adapter trained' if lora else 'fine-tuned'} by Bartu Önder. It is released under "
+        "Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0).",
+        "",
+        f"The training traces come from `{TRAINING_DATA}` (Apache-2.0 on its card). " + SOURCES,
+        "",
+        QWEN_CITATION,
+        "",
+        f"Code, preregistration and paper source: {CODE}.",
         "",
         "Author: Bartu Önder.",
     ]
@@ -266,6 +285,19 @@ def dataset_card(model_ids: Sequence[str]) -> str:
                 "code repository.",
                 "",
                 f"Models: {', '.join(f'`{m}`' for m in model_ids)}.",
+                "",
+                "## Licenses and attribution",
+                "",
+                "The responses are outputs of Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct ("
+                + QWEN_NOTICE
+                + ", Apache-2.0) and",
+                "of models fine-tuned from them on traces of `"
+                + TRAINING_DATA
+                + "` (Apache-2.0 on its card).",
+                "The training problems are referred to by identifier only. " + SOURCES,
+                "",
+                QWEN_CITATION,
+                "",
                 "",
                 f"Rebuild the tables and figures with `make reproduce-analysis`; see {CODE}.",
                 "",
