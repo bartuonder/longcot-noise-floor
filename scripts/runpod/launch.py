@@ -1,6 +1,6 @@
 """Start one pod for one job. Prints the plan and does nothing without --confirm.
 
-The pod stops after 1.25 times the approved hours even if everything else fails:
+The pod stops after 1.6 times the approved hours even if everything else fails:
 the timer is part of the container start command. It is deleted only after its
 results are verified in the private repository.
 """

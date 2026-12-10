@@ -11,7 +11,7 @@ import pytest
 
 from scripts.check_data import mismatches
 from scripts.checksums import verify_manifest, write_manifest
-from scripts.jobs import Job, Stage
+from scripts.jobs import WATCHDOG_FACTOR, Job, Stage
 from scripts.make_jobs import base_eval_job, write_job
 from scripts.pod.supervisor import fill, supervise
 from scripts.pod.terminate import terminate_self
@@ -152,7 +152,7 @@ def test_pod_spec_has_the_removal_timer_and_hides_secrets():
         data_center="D",
         environment={"HF_TOKEN": "hf_secret"},
     )
-    assert spec["cmd"][0].startswith("( sleep 9000; ")
+    assert spec["cmd"][0].startswith(f"( sleep {round(2 * WATCHDOG_FACTOR * 3600)}; ")
     assert "runpodctl pod delete" in spec["cmd"][0] and spec["cmd"][0].endswith("exec /start.sh")
     assert spec["mounts"]["network"][0] == {"volumeId": "v", "path": "/workspace"}
     assert "hf_secret" not in json.dumps(launcher.redacted(spec))
@@ -195,7 +195,7 @@ def test_failed_start_removes_the_pod(tmp_path, monkeypatch):
 def test_generated_job_file_loads(tmp_path):
     original = base_eval_job("NVIDIA RTX A6000", 0.75)
     loaded = load_config(write_job(original, tmp_path), Job)
-    assert loaded == original and loaded.max_hours == pytest.approx(0.9375)
+    assert loaded == original and loaded.max_hours == pytest.approx(0.75 * WATCHDOG_FACTOR)
 
 
 def test_manifest_detects_changes(tmp_path):
