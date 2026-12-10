@@ -389,7 +389,7 @@ def arms_table(analysis: Path) -> str:
     lines = [
         r"\begin{tabular}{lrrrrr}",
         r"\toprule",
-        r"Arm & Runs & Accuracy (\%) & Finished (\%) & Cut off (\%) & Mean tokens \\",
+        r"Arm & Runs & Accuracy (\%) & Acc.\ finished (\%) & Cut off (\%) & Mean tokens \\",
         r"\midrule",
     ]
     for r in rows:
