@@ -648,8 +648,9 @@ and \PeerFsdpFour\%; its share of time in NCCL communication is \NoPeerFsdpNccl\
 Table~\ref{tab:system_summary} compares the two machines; the complete measurements are in
 Tables~\ref{tab:system_distributed} and~\ref{tab:system_distributed_p2p}.
 \tableif{system_summary}{Scaling efficiency of data-parallel (ddp) and sharded (fsdp) training
-relative to one GPU of the same machine, by gradient synchronization. The first two columns
-are without peer-to-peer transfer, the last two with it (post-hoc).}
+relative to one GPU of the same machine, by gradient synchronization. The first two columns,
+without peer-to-peer transfer, are not post-hoc; only the last two columns, with it, are
+post-hoc.}
 
 \paragraph{Generation.} With vLLM~\cite{kwon2023vllm}, generation reaches \InfVllmTop{} output
 tokens per second at a concurrency of \InfTopConcurrency{}, against \InfHfTop{} with the
