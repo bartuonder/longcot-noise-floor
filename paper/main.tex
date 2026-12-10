@@ -702,9 +702,12 @@ the two kinds of adaptation. The validation loss of full fine-tuning
 (Figure~\ref{fig:training.pdf}) rises after step \ValidationRiseStep{}, in epoch
 \ValidationRiseEpoch{}, from \ValidationFullBefore{} to \ValidationFullEnd{} at the end of
 training; that of LoRA also rises, but less, from \ValidationLoraBefore{} to
-\ValidationLoraEnd{} (means over the six runs of each method). The evaluation itself is noisy: repeated evaluations of the same
-model have a standard deviation of \MeasuredNoiseFull{} points, more than the
-\AnalyticNoiseFull{} points that independent sampling of answers would give. The variation between training runs of one type
+\ValidationLoraEnd{} (means over the six runs of each method). The evaluation itself is noisy, but not equally for every model: repeated evaluations of
+the base model have a standard deviation of \NoiseBaseSd{} points, more than the
+\AnalyticNoiseFull{} points that independent sampling of answers would give, whereas those of
+the one trained model that was evaluated repeatedly have \NoiseTrainedSd{} points, below that
+value; the pooled estimate of \MeasuredNoiseFull{} points is mostly that of the base model
+(Section~\ref{sec:results}, RQ2). The variation between training runs of one type
 could not be told apart from this noise, yet single runs reversed some comparisons between
 methods and between data subsets. A drop as large as the one
 above is far outside this noise; differences of a point or two between single runs are not.
