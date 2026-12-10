@@ -204,8 +204,9 @@ was added by an amendment after the first base evaluations were seen, so it is p
 their verdicts.}
 \paragraph{Reading the results.} Three reservations apply throughout and are stated only here.
 First, the truncation share is an accounting measure: it compares the rise in unfinished
-incorrect responses with the loss of accuracy, and it does not show that a longer budget or
-another decoding setup would restore the accuracy. Second, every quantization result refers to
+incorrect responses with the loss of accuracy, and it does not show what a longer budget would do.
+We tested one longer budget (the continuation to \ExtLimit{} tokens below) and it did not restore
+the accuracy; another decoding setup, or a model trained on longer sequences, was not tried. Second, every quantization result refers to
 the serving stack of this study, vLLM \VllmVersion{} on its Triton path with our scale patch
 for the FP8 key-value cache, and may not hold for other stacks. Third, rows and paragraphs
 marked post-hoc or exploratory were added after the results were seen and are listed with their
@@ -310,7 +311,8 @@ fine-tuning also differ in learning rate.}
 the analysis: \RunsEntering{}. Truncation share of the loss: \TruncationShare{}
 [\TruncationShareLow{}, \TruncationShareHigh{}]. The share divides the rise in unfinished
 responses that are not correct by the loss of accuracy; it is an accounting measure (see
-the reservations above). A share
+the reservations above), and the continuation to \ExtLimit{} tokens below tests what it leaves
+open: a longer budget does not restore the accuracy. A share
 above one means that the rate of responses that finish and are wrong fell: from
 \FinishedWrongBase\% for the base model to \FinishedWrongFull\% for full fine-tuning
 (\FinishedWrongChangeFull{} points). For LoRA the same accounting (post-hoc, not
@@ -323,7 +325,8 @@ accuracy when only responses that finish within a token budget are counted. Betw
 \BudgetFullAtSixteen\% for full fine-tuning (\BudgetGainFull{} points) and from
 \BudgetLoraAtEight\% to \BudgetLoraAtSixteen\% for LoRA (\BudgetGainLora{} points), while the
 base model stays at \BudgetBaseAtEight\% and \BudgetBaseAtSixteen\%. The figure ends at the
-generation limit and says nothing about budgets above it. The differences in this
+generation limit and says nothing about budgets above it; the continuation below covers a doubling
+of it. The differences in this
 paragraph are computed from the unrounded rates, so they can differ in the last digit from
 the difference of the rounded rates shown.
 \figureif{outcomes.pdf}{How responses end.}
@@ -636,8 +639,9 @@ conditions of the preregistered rule. The responses became much longer and a lar
 did not finish within \NewTokens{} tokens: the rise in unfinished responses that were not
 correct was \TruncationShare{} times the loss of accuracy [\TruncationShareLow{},
 \TruncationShareHigh{}], which the preregistered rule calls truncation-dominated. This
-accounts for where the wrong answers fall; it is not a test of what a longer budget would
-do. A correct
+accounts for where the wrong answers fall. It does not say what a longer budget would do; the
+test we made, a continuation to \ExtLimit{} tokens, changed accuracy by \ExtFullDiff{} points for
+full fine-tuning and \ExtLoraDiff{} for LoRA, so a longer budget does not restore it. A correct
 answer cost between \CostRatioLow{} and \CostRatioHigh{} times more tokens than from the base
 model. At 1.5B the one LoRA run lost \DeltaLarge{} points, a smaller loss than the 0.5B LoRA
 run of the same subset and seed.
@@ -717,7 +721,9 @@ overlap in the solutions are not detected.
 \item Question-level bootstrap intervals do not contain the variation between evaluations.
 \item Only supervised fine-tuning was studied; reinforcement learning and other training
 methods are not covered.
-\item The truncation share is not causal (see the reservations in Section~\ref{sec:results}).
+\item The truncation share is not causal (see the reservations in Section~\ref{sec:results}); the
+one longer budget we tried, \ExtLimit{} tokens, is a single doubling and lies beyond the training
+length.
 \item The quantization comparison uses one model per type (subset 1, seed 1), and most
 trained models answer few questions in the longest tercile, which limits what quantization can
 take from it.
