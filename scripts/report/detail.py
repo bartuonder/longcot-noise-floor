@@ -98,6 +98,13 @@ NAMES = (
     "LuoBaseMean",
     "LuoMeanAtFull",
     "LuoNumbersAt",
+    "LuoUpTo",
+    "LuoGemmaLeft",
+    "LuoRelAtFull",
+    "LuoRelMathFull",
+    "LuoRelMathLora",
+    "LuoRelThreeFull",
+    "LuoRelThreeLora",
     "LuoEpochs",
     "LuoBatchSize",
     "LuoRate",
@@ -414,12 +421,22 @@ def noise_sources(analysis: Path) -> dict[str, str]:
     return made
 
 
+def relative(before: float, after: float) -> float:
+    """Loss as a percentage of the starting value."""
+    return 100 * (before - after) / before
+
+
 def luo_comparison(analysis: Path) -> dict[str, str]:
     """Numbers written in Luo et al., next to our mean accuracy over the three benchmarks."""
     rate = f"{LUO_REPORTED['learning_rate']:.0e}".split("e")
     made = {
         "LuoBaseMean": one_decimal(LUO_REPORTED["base_mean"]).removesuffix(".0"),
         "LuoNumbersAt": "Section 2.3",
+        "LuoUpTo": one_decimal(LUO_REPORTED["abstract_loss_at_8k"]).removesuffix(".0"),
+        "LuoGemmaLeft": one_decimal(LUO_REPORTED["gemma_share_of_baseline_at_8k"]).removesuffix(
+            ".0"
+        ),
+        "LuoRelAtFull": f"{relative(LUO_REPORTED['base_mean'], LUO_REPORTED['mean_at_220k']):.0f}",
         "LuoMeanAtFull": one_decimal(LUO_REPORTED["mean_at_220k"]).removesuffix(".0"),
         "LuoEpochs": str(LUO_REPORTED["epochs_8k"]),
         "LuoBatchSize": str(LUO_REPORTED["batch_size_8k"]),
@@ -430,16 +447,23 @@ def luo_comparison(analysis: Path) -> dict[str, str]:
         if r["eval_seed"] == "0" and r["model_id"].count("1.5b") == 0:
             means.setdefault(r["model_id"], {})[r["benchmark"]] = float(r["accuracy"])
     three = {m: np.mean(list(v.values())) for m, v in means.items() if len(v) == 3}
+    base_math = means.get("base-0.5b", {}).get("math500")
     for method in ("full", "lora"):
         math = [v["math500"] for m, v in means.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
         if math:
             made[f"MathMean{method.title()}"] = tex.points(str(np.mean(math)))
+            if base_math:
+                made[f"LuoRelMath{method.title()}"] = f"{relative(base_math, np.mean(math)):.0f}"
     if "base-0.5b" in three:
         made["ThreeBase"] = tex.points(str(three["base-0.5b"]))
     for method in ("full", "lora"):
         runs = [v for m, v in three.items() if re.fullmatch(rf"{method}-d\d-t\d", m)]
         if runs:
             made[f"Three{method.title()}"] = tex.points(str(np.mean(runs)))
+            if "base-0.5b" in three:
+                made[f"LuoRelThree{method.title()}"] = (
+                    f"{relative(three['base-0.5b'], np.mean(runs)):.0f}"
+                )
     return made
 
 
