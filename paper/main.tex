@@ -70,7 +70,8 @@ accuracy in some schemes, most with 4-bit AWQ; one 1.5B LoRA run lost less (RQ6,
 Luo et al.~\cite{luo2025valley} report that small models lose accuracy after supervised
 fine-tuning on a limited set of long reasoning traces, together with much longer responses.
 We found no repeated runs or variance estimates reported in that study (the arXiv version
-\LuoVersion{} of \LuoDate{}, which we read). We ask: does the degradation appear again
+\LuoVersion{} of \LuoDate{}, which we read). We test a single training size, \SubsetSize{}
+examples, and no other point of the amount of training data. We ask: does the degradation appear again
 (RQ1); is the variation between training runs larger than evaluation noise, and could a
 single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
 how much of the loss is explained by responses that do not finish (RQ4); what does a
