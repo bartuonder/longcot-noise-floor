@@ -150,7 +150,7 @@ def test_audit_macros_count_the_hand_check(tmp_path):
         }
 
     write_csv(
-        tmp_path / "audit_32k.csv",
+        tmp_path / "audit_continuation.csv",
         [
             row("correct", "correct", "3", "yes", "yes", "yes"),
             row("correct", "correct", "2", "yes", "no", "no"),

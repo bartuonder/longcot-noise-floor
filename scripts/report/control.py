@@ -232,8 +232,8 @@ EXTENSION_TOTALS = {
     "Lost": "continued_lost",
 }
 EXTENSION_TOTAL_NAMES = tuple(f"ExtAll{name}" for name in EXTENSION_TOTALS)
-# The hand check of the grading of the 32k continuation (`audit_32k.csv`): ten random responses
-# that are correct after the continuation ("correct") and ten that finished ("finished").
+# The hand check of the grading of the 32k continuation (`audit_continuation.csv`): ten random
+# responses that are correct after the continuation ("correct") and ten that finished ("finished").
 AUDIT_NAMES = (
     "AuditFinishedN",
     "AuditFromContinuation",
@@ -328,7 +328,7 @@ def extension_macros(analysis: Path) -> dict[str, str]:
 
 def audit_macros(analysis: Path) -> dict[str, str]:
     """Counts from the hand check of the grading; the readings themselves are in the CSV."""
-    path = analysis / "audit_32k.csv"
+    path = analysis / "audit_continuation.csv"
     rows = read_csv(path) if path.exists() else []
     result = dict.fromkeys(AUDIT_NAMES, MISSING)
     if not rows:
