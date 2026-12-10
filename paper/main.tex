@@ -488,6 +488,45 @@ what happens with other data recipes or sizes.
 responses, among the responses that finish, the share cut off at \NewTokens{} tokens and the mean
 response length, by arm.}
 
+\paragraph{A longer budget: continuation to \ExtLimit{} tokens (post-hoc, exploratory).} The
+truncation share leaves open whether a longer budget would give back the lost accuracy. We tested
+this on the responses we already had, in the \ExtRunsDone{} runs of the 0.5B model that took part
+(the base model and the six full and six LoRA main runs; not the repeats and not the 1.5B run).
+Each response that stopped at the limit of \NewTokens{} tokens and does not end in a repeated
+block (the loop test of the main analysis) was continued from its stored tokens, with the same
+chat template and sampling settings, until \ExtLimit{} tokens with the prompt included, and graded
+again by the same rule; all other responses stayed as they were. The plan was written down before
+the runs (Appendix~\ref{app:dev}). The models were trained on sequences of at most \MaxLength{}
+tokens, so everything beyond that length is outside the training distribution, and the result
+says nothing about a model trained on longer sequences.
+
+Of the \ExtAllContinued{} continued responses, \ExtAllFinished{} finished within the new limit and
+\ExtAllCorrect{} of those are correct; \ExtAllLost{} responses that were correct before stopped
+being correct. In the full runs \ExtFullFinished{} of \ExtFullContinued{} continued responses
+finished, \ExtFullLooping{} began to loop and \ExtFullUnfinished{} were still unfinished at the
+new limit; in the LoRA runs \ExtLoraFinished{} of \ExtLoraContinued{} finished, \ExtLoraLooping{}
+looped and \ExtLoraUnfinished{} were unfinished; of the \ExtBaseContinued{} continued responses of
+the base model, \ExtBaseFinished{} finished (Table~\ref{tab:table_extension}). Accuracy changed by
+\ExtFullDiff{} points on average over the six full runs (\ExtFullDiffMin{} to \ExtFullDiffMax{}
+per run), by \ExtLoraDiff{} over the six LoRA runs (\ExtLoraDiffMin{} to \ExtLoraDiffMax{}) and by
+\ExtBaseDiff{} for the base model, against differences from the base model of \DeltaFull{} and
+\DeltaLora{} points at \NewTokens{} tokens. A longer budget does not bring the accuracy back for
+these models. Figure~\ref{fig:budget.pdf} points the same way: between a budget of 8k and
+\NewTokens{} tokens accuracy rose by \BudgetGainFull{} points for full fine-tuning and
+\BudgetGainLora{} for LoRA, and a further doubling adds less than that. The two are different
+measurements, a curve over the budgets within which responses finish and a continuation of the
+same samples, so we compare their sizes and not their values. Responses in a loop were not
+continued and a larger budget than \ExtLimit{} tokens was not tried, so the result covers one
+doubling of the budget for the responses that could still finish.
+
+We read ten random continued responses that finished. In \AuditFromContinuation{} of
+\AuditFinishedN{} the answer was read from the continuation, that is, the last boxed answer after
+the closing think tag lies after the cut at \NewTokens{} tokens; in \AuditNoAnswer{} the response
+ended inside the think block without the closing tag, so under the strict rule it has no answer.
+\tableif{table_extension}{Continuation to \ExtLimit{} tokens (post-hoc), by run: the continued
+responses by outcome (finished, began to loop, still unfinished at the new limit) and accuracy on
+MATH-500 before and after, with the change in points computed from the unrounded accuracies.}
+
 \section{System measurements}
 Each table names the GPU type and pod of its rows in a note below it; numbers from different
 GPU counts or GPU types are not directly comparable. This section gives the result of each
