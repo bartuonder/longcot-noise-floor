@@ -22,6 +22,7 @@ from src.common.files import atomic_write_text
 OWNER = "Bartu0nder"
 DATASET = f"{OWNER}/longcot-noise-floor-generations"
 CODE = "https://github.com/bartuonder/longcot-noise-floor"
+DOI_LINE = "Paper and code: https://doi.org/10.5281/zenodo.25068432"
 TRAINING_DATA = "open-r1/OpenR1-Math-220k"
 BASES = {
     "base-0.5b": ("0.5b", "Qwen/Qwen2.5-0.5B-Instruct"),
@@ -243,7 +244,7 @@ def model_card(
         "",
         QWEN_CITATION,
         "",
-        f"Code, preregistration and paper source: {CODE}.",
+        f"Code, preregistration and paper source: {CODE}. {DOI_LINE}",
         "",
         "Author: Bartu Önder.",
     ]
@@ -301,7 +302,8 @@ def dataset_card(model_ids: Sequence[str]) -> str:
                 QWEN_CITATION,
                 "",
                 "",
-                f"Rebuild the tables and figures with `make reproduce-analysis`; see {CODE}.",
+                f"Rebuild the tables and figures with `make reproduce-analysis`; see {CODE}. "
+                + DOI_LINE,
                 "",
                 "Author: Bartu Önder.",
             ]
