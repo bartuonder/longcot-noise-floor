@@ -273,6 +273,16 @@ def audit_models(study: Study, paper: Path) -> dict[str, Evaluation]:
         check(f"table_runs {model} tokens", number(row[4]), mine.tokens.mean(), 0.51)
         check(f"table_runs {model} unfinished", number(row[5]), 100 * mine.unfinished.mean())
         check(f"table_runs {model} loop", number(row[6]), 100 * mine.loop)
+    # The seed-0 evaluation of the base model is also in the control table: same printed rate.
+    control = paper / "table_control.tex"
+    if control.exists():
+        arm = {row[0]: row for row in table_rows(control)}
+        check(
+            "cut off share of the base model, control table against runs table",
+            number(arm["Base model, seed-0 evaluation"][4]),
+            number(next(r for r in table_rows(paper / "table_runs.tex") if r[0] == "base-0.5b")[5]),
+            0,
+        )
     for row in table_rows(paper / "table_benchmarks.tex"):
         scores = [100 * study.get(row[0], 0, b).accuracy for b in BENCHMARKS]
         for cell, value, bench in zip(row[1:4], scores, BENCHMARKS, strict=True):
@@ -1317,15 +1327,6 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
     committed values stay unchecked.
     """
     extra, paper = repo / "results/extra", repo / "paper/generated"
-    # The same evaluation of the base model is in two tables: they must print the same rate.
-    runs = {row[0]: row for row in table_rows(paper / "table_runs.tex")}
-    arm = {row[0]: row for row in table_rows(paper / "table_control.tex")}
-    check(
-        "cut off share of the base model, control table against runs table",
-        number(arm["Base model, seed-0 evaluation"][4]),
-        number(runs["base-0.5b"][5]),
-        0,
-    )
     short_job = extra / "short/short-full-d1/generations"
     long_file = extra / "longmatch/generations/full-longmatch-d1-t1/math500.jsonl"
     lora_job = extra / "short/short-lora-d1/generations"
