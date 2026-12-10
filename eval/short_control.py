@@ -76,6 +76,38 @@ def decide(i: dict[str, float], ii: dict[str, float]) -> str:
     return "undecided"
 
 
+def descriptive(
+    runs_dir: Path, short_dir: Path, base: Sequence[tuple[Evaluation, list[Row]]]
+) -> dict:
+    """The LoRA short arm and the two long LoRA runs of subset 1, outside the decision rule."""
+    job = short_dir / "short-lora-d1"
+    short_paths = [
+        job / "generations" / f"lora-short-d1-t{s}" / f"{BENCHMARK}.jsonl" for s in (1, 2)
+    ]
+    long_paths = [
+        runs_dir / f"lora-d1-t{s}/generations/lora-d1-t{s}" / f"{BENCHMARK}.jsonl" for s in (1, 2)
+    ]
+    if not all(path.exists() for path in [*short_paths, *long_paths]):
+        return {}
+    short = [load(path) for path in short_paths]
+    long = [load(path) for path in long_paths]
+    short_mean = np.mean([e.accuracy for e, _ in short], axis=0)
+    long_mean = np.mean([e.accuracy for e, _ in long], axis=0)
+    base_means = [float(e.accuracy.mean()) for e, _ in base]
+    base_se = float(np.std(base_means, ddof=1) / np.sqrt(len(base_means)))
+    base_mean = np.mean([e.accuracy for e, _ in base], axis=0)
+    return {
+        "comparisons": {
+            "lora_short_minus_lora_long": difference(short_mean, long_mean, [2, 2]),
+            "lora_short_minus_base_four": difference(short_mean, base_mean, [2], base_se),
+        },
+        "arms": {
+            "lora_short_both": arm_summary([r for _, r in short]),
+            "lora_long_both": arm_summary([r for _, r in long]),
+        },
+    }
+
+
 def analyse(runs_dir: Path, short_dir: Path, longmatch_dir: Path) -> dict:
     job = short_dir / "short-full-d1"
     short = [
@@ -117,6 +149,7 @@ def analyse(runs_dir: Path, short_dir: Path, longmatch_dir: Path) -> dict:
         "base_four_accuracies": base_means,
         "comparisons": comparisons,
         "arms": arms,
+        "descriptive": descriptive(runs_dir, short_dir, base),
     }
 
 

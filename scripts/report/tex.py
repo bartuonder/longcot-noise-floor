@@ -729,7 +729,7 @@ def derived(analysis: Path) -> dict[str, str]:
 
 def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str]:
     """Write numbers.tex, the tables and the deviations appendix into `out`."""
-    from scripts.report import detail, system
+    from scripts.report import control, detail, system
 
     analysis, out = Path(analysis), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -739,6 +739,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
     values |= settings(Path(docs).parent / "configs/train")
     values |= validation_macros(analysis, int(values["Epochs"]))
     values |= detail.macros(analysis, Path(results), Path(docs).parent)
+    values |= control.macros(analysis)
     lines = [
         rf"\newcommand{{\{name}}}{{{tied_minus(value)}}}" for name, value in sorted(values.items())
     ]
@@ -752,6 +753,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "variance": variance_table,
         "reversal": reversal_table,
         "quantization_terciles": detail.terciles_table,
+        "control": control.arms_table,
     }
     for name, make in tables.items():
         atomic_write_text(out / f"table_{name}.tex", make(analysis))
@@ -778,10 +780,10 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
 
 def used_macros(source: str) -> set[str]:
     """Names of generated macros a LaTeX source refers to."""
-    from scripts.report import detail, system
+    from scripts.report import control, detail, system
 
     names = set(VALUE_MACROS) | set(VERDICT_MACROS) | set(DATA_MACROS) | set(SETTING_MACROS)
-    names |= set(DERIVED_NAMES) | set(system.NAMES) | set(detail.NAMES)
+    names |= set(DERIVED_NAMES) | set(system.NAMES) | set(detail.NAMES) | set(control.NAMES)
     names |= {f"{m}Noise{t}" for m in ("Analytic", "Measured") for t in ("Full", "Lora")}
     names |= {f"SigmaRatio{t}{m}" for t in ("Full", "Lora") for m in ("", "Low", "High")}
     return {m for m in re.findall(r"\\([A-Za-z]+)", source) if m in names}

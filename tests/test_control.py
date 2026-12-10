@@ -1,0 +1,89 @@
+from pathlib import Path
+
+from scripts.report import control
+from scripts.tables import write_csv
+
+
+def run_folder(folder: Path, losses: list[float], validation: dict[int, float]) -> Path:
+    folder.mkdir(parents=True)
+    write_csv(folder / "metrics.csv", [{"step": i, "loss": v} for i, v in enumerate(losses)])
+    write_csv(folder / "validation.csv", [{"step": k, "loss": v} for k, v in validation.items()])
+    return folder
+
+
+def test_curve_reads_the_end_of_training_and_the_validation_minimum(tmp_path):
+    losses = [1.0] * 50 + [0.2] * 100
+    folder = run_folder(tmp_path / "r", losses, {250: 0.7, 500: 0.6, 750: 0.9})
+    found = control.curve(folder)
+    assert abs(found.pop("train_end") - 0.2) < 1e-12
+    assert found == {"val_min": 0.6, "val_min_step": 500.0, "val_end": 0.9}
+
+
+def test_mean_curve_averages_runs(tmp_path):
+    folders = [
+        run_folder(tmp_path / "a", [0.1] * 100, {250: 0.5, 500: 0.8}),
+        run_folder(tmp_path / "b", [0.3] * 100, {250: 0.7, 500: 1.0}),
+    ]
+    found = control.mean_curve(folders)
+    assert abs(found["train_end"] - 0.2) < 1e-12
+    assert abs(found["val_end"] - 0.9) < 1e-12
+
+
+def test_source_shares_count_kept_and_added_problems():
+    manifest = {
+        "comparison": {
+            "subset1": {"examples": 10, "sources": {"cn_k12": 6, "olympiads": 4}},
+            "kept_from_subset1": {"examples": 6, "sources": {"cn_k12": 6}},
+            "added": {"examples": 4, "sources": {"cn_k12": 3, "aops_forum": 1}},
+        }
+    }
+    found = control.source_shares(manifest)
+    assert found == {"share_cnk12_short": 0.9, "share_cnk12_d1": 0.6}
+
+
+def test_control_macros_format_the_numbers_and_mark_what_is_missing(tmp_path):
+    rows = {
+        "decision": "general_sft",
+        "mix_influential": "1",
+        "base_diff": "-0.236125",
+        "base_diff_low": "-0.269",
+        "base_diff_high": "-0.2028",
+        "train_end_short": "0.0825",
+        "val_min_step_short": "2000.0",
+    }
+    write_csv(tmp_path / "control_values.csv", [{"name": k, "value": v} for k, v in rows.items()])
+    found = control.control_macros(tmp_path)
+    assert found["CtlBaseDiff"] == "-23.6"
+    assert found["CtlBaseDiffLow"] == "-26.9"
+    assert found["CtlTrainShort"] == "0.08"
+    assert found["CtlValMinStepShort"] == "2,000"
+    assert found["CtlDecision"] == r"general\_sft"
+    assert found["CtlDecisionText"] == "supervised fine-tuning itself"
+    assert found["CtlMixVerdict"] == "influential"
+    assert found["CtlLongDiff"] == control.MISSING
+
+
+def test_without_files_every_macro_is_missing(tmp_path):
+    found = control.macros(tmp_path)
+    assert set(found) == set(control.NAMES)
+    assert found["CtlBaseDiff"] == control.MISSING
+
+
+def test_arms_table_has_one_row_per_arm(tmp_path):
+    write_csv(
+        tmp_path / "control_arms.csv",
+        [
+            {
+                "arm": "short",
+                "label": "Full, short solutions",
+                "runs": 2,
+                "accuracy": 0.0805,
+                "finished_accuracy": 0.0822,
+                "cut_off_share": 0.0205,
+                "mean_tokens": 818.6,
+            }
+        ],
+    )
+    text = control.arms_table(tmp_path)
+    assert "Full, short solutions & 2 & 8.1 & 8.2 & 2.1 & 819" in text
+    assert text.count(r"\\") == 2  # header and one row

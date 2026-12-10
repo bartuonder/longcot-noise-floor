@@ -1,0 +1,8 @@
+arm,label,runs,accuracy,finished_accuracy,cut_off_share,mean_tokens
+base_seed0,"Base model, seed-0 evaluation",1,0.308,0.32335958005249343,0.04749999999999999,1345.1465
+base_four,"Base model, four evaluations",4,0.316625,0.3317181770560503,0.045499999999999985,1306.608125
+short,"Full, short solutions (seeds 1, 2)",2,0.0805,0.08218478815722308,0.020499999999999963,818.57975
+longmatch,"Full, long traces, same problems (seed 1)",1,0.1225,0.16838487972508592,0.27249999999999996,8393.5675
+original,"Full, long traces, subset 1 (seed 1)",1,0.1475,0.20557491289198607,0.2825,8507.5385
+lora_short,"LoRA, short solutions (seeds 1, 2)",2,0.16675,0.16946564885496182,0.01749999999999996,793.63
+lora_long,"LoRA, long traces, subset 1 (seeds 1, 2)",2,0.12775,0.2137181095775826,0.40225,9057.783
