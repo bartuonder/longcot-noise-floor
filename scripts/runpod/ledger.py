@@ -8,7 +8,7 @@ from pathlib import Path
 
 from src.common.files import atomic_write_text
 
-BUDGET_USD = 105.0
+BUDGET_USD = 107.0
 
 
 @dataclass
