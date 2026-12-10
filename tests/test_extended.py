@@ -56,6 +56,8 @@ def test_summary_counts_the_outcomes_of_the_continuation():
     assert result["continued_looping"] == 1 and result["continued_unfinished"] == 1
     assert result["accuracy_16k"] == 0.25 and result["accuracy_32k"] == 0.5
     assert result["finished_16k"] == 1 and result["finished_32k"] == 2
+    assert result["continued_correct"] == 1  # finished and correct after the continuation
+    assert result["continued_gained"] == 1 and result["continued_lost"] == 0
 
 
 def test_decision_rule_of_the_short_control():

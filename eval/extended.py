@@ -38,6 +38,9 @@ FIELDS = (
     "continued_finished",
     "continued_looping",
     "continued_unfinished",
+    "continued_correct",
+    "continued_gained",
+    "continued_lost",
     "mean_new_tokens",
 )
 
@@ -77,6 +80,10 @@ def stats_by_question(rows: Sequence[Row]) -> dict[str, list[float]]:
     return grouped
 
 
+def key(row: Row) -> tuple[str, int]:
+    return (row["question_id"], row["sample_index"])
+
+
 def summarize(before: Sequence[Row], after: Sequence[Row], run_id: str) -> dict[str, Any]:
     questions = sorted({r["question_id"] for r in before})
     first = per_question_accuracy(before, questions)
@@ -90,6 +97,10 @@ def summarize(before: Sequence[Row], after: Sequence[Row], run_id: str) -> dict[
         r["num_tokens"] - original[(r["question_id"], r["sample_index"])]["num_tokens"]
         for r in continued
     ]
+    correct = [r for r in continued if is_finished(r) and r["grade"] == "correct"]
+    was_correct = {k for k, r in original.items() if r["grade"] == "correct"}
+    gained = [r for r in continued if r["grade"] == "correct" and key(r) not in was_correct]
+    lost = [r for r in continued if r["grade"] != "correct" and key(r) in was_correct]
     return {
         "run_id": run_id,
         "samples": len(after),
@@ -104,6 +115,9 @@ def summarize(before: Sequence[Row], after: Sequence[Row], run_id: str) -> dict[
         "continued_finished": len(continued) - len(unfinished),
         "continued_looping": len(looping),
         "continued_unfinished": len(unfinished) - len(looping),
+        "continued_correct": len(correct),
+        "continued_gained": len(gained),
+        "continued_lost": len(lost),
         "mean_new_tokens": float(np.mean(new_tokens)) if new_tokens else 0.0,
     }
 
