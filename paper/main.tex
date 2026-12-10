@@ -523,6 +523,26 @@ We read ten random continued responses that finished. In \AuditFromContinuation{
 \AuditFinishedN{} the answer was read from the continuation, that is, the last boxed answer after
 the closing think tag lies after the cut at \NewTokens{} tokens; in \AuditNoAnswer{} the response
 ended inside the think block without the closing tag, so under the strict rule it has no answer.
+
+The grader compares the last boxed answer after the closing think tag with the gold answer and
+does not look at the reasoning, and the continued responses are long and often contradict
+themselves, so we also checked the grading by hand in both directions. We read the end of each
+response (the text after the closing think tag and the last part of the reasoning before it), not
+every step of the long texts. Among ten random responses that are correct after the continuation,
+the answer lies in the continuation in \AuditCorrectInContinuation{} and the answer the response
+commits to equals the gold answer in \AuditCorrectMatch{} of \AuditCorrectN{}; in
+\AuditCorrectFalsePositive{} the response concludes that three values are solutions and only the
+last boxed one equals the gold answer, so the grader marked a response correct whose conclusion is
+wrong. In only \AuditCorrectConsistent{} of the ten could we follow a derivation that leads to the
+answer; in the others the response contradicts itself or says that the problem is flawed and then
+gives an answer, often the one it names as expected. In this sample, then, part of the gain from
+the longer budget is answers that were not derived. In the other direction, of ten random finished
+responses that were graded wrong or without answer, \AuditWrongConfirmed{} are wrong by our
+reading, so we found no false negative. Replacing the extracted answer by a wrong value turned
+the grade of the correct responses to wrong, and giving the gold answer to the others turned
+their grade to correct (\AuditSwapFlipped{} of \AuditSwapN{}). Ten responses per direction do not
+give an error rate. The readings are in \texttt{results/analysis/audit\_32k.csv}; the full texts
+are kept with the raw outputs, which are not released.
 \tableif{table_extension}{Continuation to \ExtLimit{} tokens (post-hoc), by run: the continued
 responses by outcome (finished, began to loop, still unfinished at the new limit) and accuracy on
 MATH-500 before and after, with the change in points computed from the unrounded accuracies.}
