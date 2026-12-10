@@ -431,6 +431,60 @@ run-to-run variation, which at 0.5B is of the order of the noise reported above.
 run per size, the data show that this 1.5B run lost less in relative terms than the 0.5B
 run, not that scale protects against the degradation.
 
+\paragraph{Short-solution control and matched long traces (post-hoc, exploratory).} The main
+runs cannot say whether the loss of accuracy comes from the long traces or from supervised
+fine-tuning on this recipe. After the main results were known we added a control; its plan and
+its decision rule were written down and dated before any short run had been evaluated
+(Appendix~\ref{app:dev}). All arms use full fine-tuning with the configuration of the first
+run on subset~1 and the evaluation protocol of the main runs. The short arm is trained on the
+\texttt{solution} field of OpenR1-Math-220k (seeds 1 and 2), the matched long arm on the long
+traces of the same problems (one seed), and the third arm is the existing run on subset~1
+(seed~1). A problem of subset~1 stays in the short set only if its solution contains a
+\texttt{\textbackslash boxed\{\}} answer that agrees with the verified answer under Math-Verify;
+\CtlKept{} of \SubsetSize{} do. The other \CtlAdded{} problems, almost all from the olympiads
+and cn\_contest sources, whose solutions contain no boxed answer, are replaced by as many new
+problems taken in order from the original selection procedure, continued past the point where it
+had stopped, with the same seeds and filters (contamination included), each passing the same
+check, so that the size stays at \SubsetSize{}. Both new arms use these problems.
+
+Table~\ref{tab:table_control} gives the arms. The short arm ends \CtlBaseDiff{} points
+[\CtlBaseDiffLow{}, \CtlBaseDiffHigh{}] from the base model (reference: the mean of the four
+base evaluations; against the seed-0 evaluation alone \CtlBaseSeedDiff{}
+[\CtlBaseSeedDiffLow{}, \CtlBaseSeedDiffHigh{}]) and \CtlLongDiff{} points
+[\CtlLongDiffLow{}, \CtlLongDiffHigh{}] from the matched long arm, that is, below it. The matched
+long arm minus the original run on subset~1 is \CtlMixDiff{} points [\CtlMixDiffLow{},
+\CtlMixDiffHigh{}]. The intervals are those of the rule fixed beforehand: they resample
+questions and add the run-to-run variation of the six main full runs, and the first one also
+the uncertainty of the mean of the base evaluations. The rule then gives
+``\CtlDecision{}'': in this recipe the long traces add no harm beyond that of the fine-tuning
+itself, and the fall in accuracy comes with fine-tuning on either kind of data. The interval of
+the third comparison includes zero, but it extends below minus \SmallestEffect{} points, so by
+the rule the problem mix counts as \CtlMixVerdict{}.
+
+Six things limit what this shows. First, the short arm overfits heavily: its training loss
+ends at \CtlTrainShort{}, against \CtlTrainLongmatch{} for the matched long arm and
+\CtlTrainOriginal{} for the two runs on subset~1, and its validation loss falls to
+\CtlValMinShort{} at step \CtlValMinStepShort{} and rises to \CtlValEndShort{} at the end (matched
+long arm: \CtlValMinLongmatch{} to \CtlValEndLongmatch{}). The accuracy of the short arm is
+that of its last checkpoint and may understate what a better-stopped short run would reach; no
+earlier checkpoint was kept. Second, the short set is \CtlShareCnkShort\% problems of one
+source (cn\_k12), against \CtlShareCnkOriginal\% in subset~1, because the olympiad and contest
+problems had to be dropped; the problem mix is therefore a confounder that comparison (iii)
+only partly covers. Third, the contrast is between long R1 traces and short
+NuminaMath solutions on the same problems, with everything that comes with them (style, think
+tags, self-correction) and with the number of target tokens, which is part of the experiment
+(mean response length \CtlTokensShort{} against \CtlTokensLongmatch{} tokens); it does not
+isolate trace length. Fourth, the matched long arm is a single run and was trained only with full
+fine-tuning, so the interval carries the run-to-run variation as an assumption that was not
+measured for this arm. Fifth, the LoRA runs on the short solutions (seeds 1 and 2) are
+descriptive and outside the rule: they reach \CtlLoraShortAcc\% against \CtlLoraLongAcc\% for
+the LoRA runs on subset~1, \CtlLoraDiff{} points [\CtlLoraDiffLow{}, \CtlLoraDiffHigh{}], the
+opposite direction to the full arm, on a different problem set. Sixth, none of this says
+what happens with other data recipes or sizes.
+\tableif{table_control}{Short-solution control (post-hoc): accuracy on MATH-500 over all
+responses, among the responses that finish, the share cut off at \NewTokens{} tokens and the mean
+response length, by arm.}
+
 \section{System measurements}
 Each table names the GPU type and pod of its rows in a note below it; numbers from different
 GPU counts or GPU types are not directly comparable. This section gives the result of each
@@ -554,7 +608,8 @@ is therefore a weak test of the hypothesis, not evidence against it, and we do n
 conclusion from it in the abstract.
 
 \paragraph{What we did not measure.} We studied supervised fine-tuning only; reinforcement
-learning, mixed or shorter traces and other training methods were not tried, nor other model
+learning, mixed traces and other training methods were not tried (shorter solutions only in the
+post-hoc control), nor other model
 families, math benchmarks beyond the three used, or other domains. Each method used one learning rate, the LoRA one
 chosen by validation loss in a pilot; we ran the larger model once and measured quantization
 on one model per type.
@@ -577,8 +632,9 @@ answers, whose bf16 accuracy leaves little to lose.
 \item Few runs give wide intervals and imprecise variance components.
 \item LoRA and full fine-tuning differ in learning rate and effective rank. The learning
 rate of full fine-tuning was not tuned; that of LoRA was chosen with a pilot.
-\item There is no control with short chain-of-thought data, so we cannot say whether the
-degradation comes from the long traces or from supervised fine-tuning on this data.
+\item The control with short solutions was added after the main results (post-hoc); its
+matched long arm is a single run, its problem set differs from subset~1, and the short arm
+overfits heavily, so it speaks only to this recipe.
 \item The last checkpoint was used, without early stopping, although the validation loss of
 full fine-tuning rises in the last epoch (Figure~\ref{fig:training.pdf}).
 \item The preregistration is in the repository, fixed by git tags, and not in an independent

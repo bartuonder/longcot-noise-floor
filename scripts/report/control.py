@@ -181,8 +181,8 @@ CONTROL_MACROS |= {
     "CtlValEndShort": ("val_end_short", loss),
     "CtlValMinLongmatch": ("val_min_longmatch", loss),
     "CtlValEndLongmatch": ("val_end_longmatch", loss),
-    "CtlShareCnk12Short": ("share_cnk12_short", lambda v: f"{100 * float(v):.0f}"),
-    "CtlShareCnk12Original": ("share_cnk12_d1", lambda v: f"{100 * float(v):.0f}"),
+    "CtlShareCnkShort": ("share_cnk12_short", lambda v: f"{100 * float(v):.0f}"),
+    "CtlShareCnkOriginal": ("share_cnk12_d1", lambda v: f"{100 * float(v):.0f}"),
     "CtlKept": ("short_kept", thousands),
     "CtlAdded": ("short_added", thousands),
 }
