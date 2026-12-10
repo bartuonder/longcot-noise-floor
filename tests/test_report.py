@@ -194,3 +194,9 @@ def test_quantization_variants_are_tabulated_with_their_nll(study, tmp_path):
     assert nll.count("0.500 & 0.400") == 2
     table = tmp_path / "generated" / "table_quantization_accuracy.tex"
     assert "fp8" in table.read_text(encoding="utf-8")
+
+
+def test_the_rules_table_has_a_real_minus_sign(report):
+    out, _ = report
+    body = (out / "generated" / "table_rules.tex").read_text(encoding="utf-8")
+    assert "$-$2 points" in body and " -2 points" not in body

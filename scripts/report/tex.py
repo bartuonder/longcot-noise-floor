@@ -778,8 +778,8 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
             atomic_write_text(out / f"system_{path.stem}{suffix}-note.tex", tied_minus(note) + "\n")
     if (Path(results) / "system" / "distributed.csv").exists():
         atomic_write_text(out / "system_summary.tex", system.distributed_summary(Path(results)))
-    atomic_write_text(out / "table_rules.tex", rules_table(Path(docs) / "prereg.md"))
-    atomic_write_text(out / "deviations.tex", markdown_tables(Path(docs) / "deviations.md"))
+    atomic_write_text(out / "table_rules.tex", tied_minus(rules_table(Path(docs) / "prereg.md")))
+    atomic_write_text(out / "deviations.tex", tied_minus(markdown_tables(Path(docs) / "deviations.md")))
     return values
 
 
