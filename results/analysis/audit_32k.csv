@@ -1,0 +1,21 @@
+set,run_id,question_id,sample_index,graded,gold,extracted,answer_in_continuation,answer_equals_gold,derivation_consistent,swap_flips_grade,note
+correct,full-d3-t2,test/algebra/873.json,3,correct,33,33,yes,yes,yes,yes,Completes the square and solves for c; consistent.
+correct,full-d2-t1,test/algebra/907.json,3,correct,2,2,yes,yes,no,yes,"Concludes there is no real solution, then boxes 2 as the answer the problem might expect."
+correct,full-d1-t2,test/number_theory/686.json,1,correct,4,4,yes,yes,no,yes,Finds 6 and 4 in turn and calls the first a miscalculation; no derivation for 4.
+correct,full-d3-t1,test/algebra/2159.json,2,correct,11,11,yes,yes,no,yes,"Arithmetic changes between lines (11, then 13) and ends on 11."
+correct,lora-d2-t2,test/prealgebra/192.json,3,correct,2,2,yes,no,no,yes,"Concludes that x = 0, 1 and 2 are all solutions and boxes the three; the last boxed value equals the gold."
+correct,full-d3-t1,test/intermediate_algebra/1510.json,3,correct,0,0,yes,yes,no,yes,Says the maximum is zero but the problem states it is non-zero; boxes 0.
+correct,full-d3-t1,test/intermediate_algebra/776.json,2,correct,3,3,yes,yes,no,yes,Finds a contradiction and gives 3 as the answer such problems usually have.
+correct,full-d1-t2,test/precalculus/1133.json,0,correct,3R^2,3R^2,yes,yes,no,yes,Its own computation gives 3R^2/2; it boxes 3R^2 as the key insight.
+correct,lora-d1-t2,test/intermediate_algebra/1300.json,2,correct,16,16,yes,yes,no,yes,Contradicts itself about the minimum; boxes 16 after a test of special cases.
+correct,full-d3-t1,test/geometry/226.json,0,correct,180^\circ,180,yes,yes,no,yes,"Treats H as the centre of the circle; the sum 180 comes out of that, not of the geometry."
+finished,full-d3-t1,test/geometry/172.json,2,no_answer,8,,none,none,na,yes,Ends inside the think block with no closing tag and no final answer.
+finished,lora-d2-t2,test/intermediate_algebra/834.json,3,wrong,9,-\dfrac{1}{2},yes,no,no,yes,Boxes -1/2 against 9.
+finished,lora-d2-t1,test/prealgebra/1908.json,1,wrong,3,26,yes,no,no,yes,Boxes 26 against 3 after a list of multiples.
+finished,full-d2-t2,test/intermediate_algebra/1063.json,3,wrong,1+274i,-\sqrt{2} \over 2,yes,no,no,yes,Boxes -sqrt(2)/2 against 1+274i.
+finished,full-d2-t1,test/algebra/2058.json,1,wrong,13,4,yes,no,no,yes,Boxes 4 against 13.
+finished,full-d3-t2,test/prealgebra/1807.json,3,wrong,120,45^\circ,yes,no,no,yes,Boxes 45 degrees against 120.
+finished,full-d3-t1,test/geometry/795.json,2,wrong,\frac{\sqrt{21}}{5},\dfrac{2}{5},yes,no,no,yes,Boxes 2/5 against sqrt(21)/5.
+finished,full-d2-t2,test/precalculus/920.json,3,wrong,\begin{pmatrix} -1 & 0 \\ 0 & -1 \end{pmatrix},0,yes,no,no,yes,Boxes 0 against the matrix -I.
+finished,full-d1-t2,test/intermediate_algebra/1779.json,0,wrong,15,28\sqrt{15},yes,no,no,yes,Boxes 28 sqrt(15) against 15.
+finished,full-d3-t2,test/algebra/297.json,0,wrong,1736,67,yes,no,no,yes,Boxes 67 after computing -511; the gold is 1736.

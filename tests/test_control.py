@@ -135,3 +135,33 @@ def test_arms_table_has_one_row_per_arm(tmp_path):
     text = control.arms_table(tmp_path)
     assert "Full, short solutions & 2 & 8.1 & 8.2 & 2.1 & 819" in text
     assert text.count(r"\\") == 2  # header and one row
+
+
+def test_audit_macros_count_the_hand_check(tmp_path):
+    def row(group, graded, extracted, in_continuation, equals, consistent, flips="yes"):
+        return {
+            "set": group,
+            "graded": graded,
+            "extracted": extracted,
+            "answer_in_continuation": in_continuation,
+            "answer_equals_gold": equals,
+            "derivation_consistent": consistent,
+            "swap_flips_grade": flips,
+        }
+
+    write_csv(
+        tmp_path / "audit_32k.csv",
+        [
+            row("correct", "correct", "3", "yes", "yes", "yes"),
+            row("correct", "correct", "2", "yes", "no", "no"),
+            row("finished", "wrong", "5", "yes", "no", "no"),
+            row("finished", "no_answer", "", "none", "none", "na", "no"),
+        ],
+    )
+    found = control.audit_macros(tmp_path)
+    assert found["AuditCorrectN"] == "2" and found["AuditCorrectMatch"] == "1"
+    assert found["AuditCorrectConsistent"] == "1" and found["AuditCorrectFalsePositive"] == "1"
+    assert found["AuditFinishedN"] == "2" and found["AuditFromContinuation"] == "1"
+    assert found["AuditNoAnswer"] == "1" and found["AuditWrongConfirmed"] == "2"
+    assert found["AuditSwapN"] == "4" and found["AuditSwapFlipped"] == "3"
+    assert control.audit_macros(tmp_path / "none")["AuditSwapN"] == control.MISSING

@@ -230,6 +230,22 @@ EXTENSION_TOTALS = {
     "Lost": "continued_lost",
 }
 EXTENSION_TOTAL_NAMES = tuple(f"ExtAll{name}" for name in EXTENSION_TOTALS)
+# The hand check of the grading of the 32k continuation (`audit_32k.csv`): ten random responses
+# that are correct after the continuation ("correct") and ten that finished ("finished").
+AUDIT_NAMES = (
+    "AuditFinishedN",
+    "AuditFromContinuation",
+    "AuditNoAnswer",
+    "AuditCorrectN",
+    "AuditCorrectInContinuation",
+    "AuditCorrectMatch",
+    "AuditCorrectConsistent",
+    "AuditCorrectFalsePositive",
+    "AuditWrongN",
+    "AuditWrongConfirmed",
+    "AuditSwapN",
+    "AuditSwapFlipped",
+)
 NAMES = (
     *CONTROL_MACROS,
     "CtlDecision",
@@ -237,6 +253,7 @@ NAMES = (
     "CtlMixVerdict",
     *EXTENSION_NAMES,
     *EXTENSION_TOTAL_NAMES,
+    *AUDIT_NAMES,
     "ExtRunsDone",
     "ExtRunsExpected",
 )
@@ -301,8 +318,35 @@ def extension_macros(analysis: Path) -> dict[str, str]:
     return result
 
 
+def audit_macros(analysis: Path) -> dict[str, str]:
+    """Counts from the hand check of the grading; the readings themselves are in the CSV."""
+    path = analysis / "audit_32k.csv"
+    rows = read_csv(path) if path.exists() else []
+    result = dict.fromkeys(AUDIT_NAMES, MISSING)
+    if not rows:
+        return result
+    right = [r for r in rows if r["set"] == "correct"]
+    seen = [r for r in rows if r["set"] == "finished"]
+    count = lambda group, field, value: str(sum(r[field] == value for r in group))  # noqa: E731
+    result |= {
+        "AuditFinishedN": str(len(seen)),
+        "AuditFromContinuation": count(seen, "answer_in_continuation", "yes"),
+        "AuditNoAnswer": count(seen, "extracted", ""),
+        "AuditCorrectN": str(len(right)),
+        "AuditCorrectInContinuation": count(right, "answer_in_continuation", "yes"),
+        "AuditCorrectMatch": count(right, "answer_equals_gold", "yes"),
+        "AuditCorrectConsistent": count(right, "derivation_consistent", "yes"),
+        "AuditCorrectFalsePositive": count(right, "answer_equals_gold", "no"),
+        "AuditWrongN": str(len(seen)),
+        "AuditWrongConfirmed": str(sum(r["answer_equals_gold"] != "yes" for r in seen)),
+        "AuditSwapN": str(len(rows)),
+        "AuditSwapFlipped": count(rows, "swap_flips_grade", "yes"),
+    }
+    return result
+
+
 def macros(analysis: Path) -> dict[str, str]:
-    return control_macros(analysis) | extension_macros(analysis)
+    return control_macros(analysis) | extension_macros(analysis) | audit_macros(analysis)
 
 
 def arms_table(analysis: Path) -> str:
