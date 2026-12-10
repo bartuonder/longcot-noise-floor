@@ -117,6 +117,33 @@ def test_upload_is_retried_until_it_is_verified():
     assert waits == [30, 60]
 
 
+class Slot:
+    def __init__(self, status, text=""):
+        self.status_code, self.text = status, text
+
+
+def fake_session(status, seen):
+    class Session:
+        def post(self, url, json, headers, timeout):
+            seen.append((url, json["objects"][0]["size"]))
+            return Slot(status, "Private storage limit reached")
+
+    return Session()
+
+
+def test_the_quota_check_asks_for_a_slot_of_the_expected_size(monkeypatch):
+    seen = []
+    monkeypatch.setattr(storage, "get_session", lambda: fake_session(200, seen))
+    storage.check_upload_quota("u/repo", probe_bytes=123)
+    assert seen == [("https://huggingface.co/u/repo.git/info/lfs/objects/batch", 123)]
+
+
+def test_the_quota_check_refuses_when_storage_is_full(monkeypatch):
+    monkeypatch.setattr(storage, "get_session", lambda: fake_session(403, []))
+    with pytest.raises(storage.VerificationError, match="403"):
+        storage.check_upload_quota("u/repo")
+
+
 class RefusedError(Exception):
     def __init__(self, status):
         super().__init__(f"HTTP {status}")

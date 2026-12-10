@@ -21,7 +21,7 @@ from scripts.jobs import Job
 from scripts.pod.leave import VERIFIED_MARKER
 from scripts.runpod.api import RunPod
 from scripts.runpod.ledger import BUDGET_USD, Entry, Ledger, utc_now
-from scripts.storage import repository, require_private
+from scripts.storage import check_upload_quota, repository, require_private
 from src.common.config import load_config
 
 IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
@@ -221,6 +221,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--volume-id")
     parser.add_argument("--data-center")
     parser.add_argument("--confirm", action="store_true", help="really create the pod")
+    parser.add_argument(
+        "--expected-upload-gb",
+        type=float,
+        default=8.0,
+        help="size of the run that the pod will upload; the quota check asks for this much",
+    )
+    parser.add_argument(
+        "--skip-upload-check",
+        action="store_true",
+        help="do not require free space in the results repository (results are fetched by hand)",
+    )
     return parser.parse_args(argv)
 
 
@@ -258,6 +269,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     if "HF_TOKEN" not in environment:
         raise SystemExit("HF_TOKEN is not set; the pod could not save its results")
     require_private(HfApi(), repository())
+    if not args.skip_upload_check:
+        check_upload_quota(repository(), probe_bytes=int(args.expected_upload_gb * 2**30))
     pod_id = launch(
         job,
         args.job,
