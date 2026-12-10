@@ -130,3 +130,13 @@ See [CITATION.cff](CITATION.cff).
 
 The code is MIT, see [LICENSE](LICENSE). The models and the generated dataset are
 Apache-2.0, as stated on their Hugging Face cards.
+
+Upstream licenses, checked on the official pages: Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct
+(`license: apache-2.0`, copyright 2024 Alibaba Cloud), `open-r1/OpenR1-Math-220k`
+(`license: apache-2.0`; its card says the problems come from NuminaMath 1.5 and the traces were
+produced by DeepSeek-R1) and `AI-MO/NuminaMath-1.5` (`license: apache-2.0`, no license per
+source given). The OpenR1 card states no license for DeepSeek-R1, and none is claimed here. The
+model and dataset cards name the base model, say that the models are modified versions of it,
+and name these sources; Apache-2.0 asks for a copy of the license and for notices of changes,
+which the cards give as a link and a sentence, and the Qwen2.5 card invites a citation of its
+technical report.
