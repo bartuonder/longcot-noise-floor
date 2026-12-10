@@ -32,7 +32,7 @@ Qwen2.5-0.5B-Instruct on MATH-500, base accuracy 30.8%. Differences are in perce
 | RQ5 quantization and length | supported for 0 of 9 preregistered variants (and 0 of 3 post-hoc) | 4-bit AWQ, base model: -15.9 [-18.3, -13.7] points |
 | RQ6 1.5B (one run) | appears, smaller | -12.6 [-15.3, -9.8] points |
 
-Repeated evaluations of the same model differ by 1.2 points (standard deviation), against 0.6 expected from sampling alone.
+Repeated evaluations of the base model have a standard deviation of 1.6 points, against 0.6 expected from sampling alone; those of the one trained model evaluated repeatedly have 0.3 points. The pooled value, 1.2 points, is mostly that of the base model.
 <!-- results:end -->
 
 Full discussion, tables and limitations are in the paper (`paper/`).

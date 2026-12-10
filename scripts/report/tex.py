@@ -562,8 +562,11 @@ def readme_results(values: Mapping[str, str]) -> str:
         "| --- | --- | --- |",
         *(f"| {q} | {verdict} | {numbers} |" for q, verdict, numbers in rows),
         "",
-        f"Repeated evaluations of the same model differ by {v['MeasuredNoiseFull']} points "
-        f"(standard deviation), against {v['AnalyticNoiseFull']} expected from sampling alone.",
+        f"Repeated evaluations of the base model have a standard deviation of "
+        f"{v['NoiseBaseSd']} points, against {v['AnalyticNoiseFull']} expected from sampling "
+        f"alone; those of the one trained model evaluated repeatedly have "
+        f"{v['NoiseTrainedSd']} points. The pooled value, {v['MeasuredNoiseFull']} points, is "
+        "mostly that of the base model.",
     ]
     return "\n".join(lines)
 
