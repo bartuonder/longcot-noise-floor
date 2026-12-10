@@ -992,6 +992,15 @@ def audit_luo(study: Study, models: dict[str, Evaluation], values: dict, repo: P
     check("LuoBaseMean is quoted in the verification log", 1, float("from 14% to 11%" in text), 0)
     check("LuoBaseMean", number(values["LuoBaseMean"]), 14, 0)
     check("LuoMeanAtFull", number(values["LuoMeanAtFull"]), 11, 0)
+    check("LuoRelAtFull", number(values["LuoRelAtFull"]), 100 * (14 - 11) / 14, 0.5)
+    check("LuoUpTo", number(values["LuoUpTo"]), 75, 0)
+    check("LuoGemmaLeft", number(values["LuoGemmaLeft"]), 25, 0)
+    check(
+        "the abstract and Section 2.3 are quoted in the verification log",
+        1,
+        float("lose up to 75%" in text and "approximately 25% of its baseline" in text),
+        0,
+    )
     for macro, ours in (
         ("LuoEpochs", "Epochs"),
         ("LuoBatchSize", "BatchSize"),
@@ -1011,6 +1020,12 @@ def audit_luo(study: Study, models: dict[str, Evaluation], values: dict, repo: P
         check(f"Three{method.title()} runs", len(runs), 6, 0)
         math = 100 * np.mean([study.get(m, 0, "math500").accuracy for m in runs])
         check(f"MathMean{method.title()}", number(values[f"MathMean{method.title()}"]), math)
+        name = method.title()
+        base_math = study.get("base-0.5b", 0, "math500").accuracy
+        rel_math = 100 * (1 - math / 100 / base_math)
+        check(f"LuoRelMath{name}", number(values[f"LuoRelMath{name}"]), rel_math, 0.5)
+        rel_three = 100 * (1 - mean / three("base-0.5b"))
+        check(f"LuoRelThree{name}", number(values[f"LuoRelThree{name}"]), rel_three, 0.5)
 
 
 def audit_kernel_and_cost(study: Study, repo: Path, values: dict) -> None:
