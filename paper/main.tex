@@ -465,15 +465,18 @@ problems taken in order from the original selection procedure, continued past th
 had stopped, with the same seeds and filters (contamination included), each passing the same
 check, so that the size stays at \SubsetSize{}. Both new arms use these problems.
 
-Table~\ref{tab:table_control} gives the arms. The short arm ends \CtlBaseDiff{} points
-[\CtlBaseDiffLow{}, \CtlBaseDiffHigh{}] from the base model (reference: the mean of the four
-base evaluations; against the seed-0 evaluation alone \CtlBaseSeedDiff{}
-[\CtlBaseSeedDiffLow{}, \CtlBaseSeedDiffHigh{}]) and \CtlLongDiff{} points
-[\CtlLongDiffLow{}, \CtlLongDiffHigh{}] from the matched long arm, that is, below it. The matched
-long arm minus the original run on subset~1 is \CtlMixDiff{} points [\CtlMixDiffLow{},
-\CtlMixDiffHigh{}]. The intervals are those of the rule fixed beforehand: they resample
-questions and add the run-to-run variation of the six main full runs, and the first one also
-the uncertainty of the mean of the base evaluations. The rule then gives
+Table~\ref{tab:table_control} gives the arms. Two references for the base model appear and
+are named each time: its seed-0 evaluation (\CtlAccBaseSeed\%), which is the reference of RQ1
+and RQ3 and of the deltas quoted elsewhere in this paper, and the mean of its four evaluations
+(\CtlAccBaseFour\%), which is the reference of the rule fixed beforehand. The short arm ends
+\CtlBaseSeedDiff{} points [\CtlBaseSeedDiffLow{}, \CtlBaseSeedDiffHigh{}] from the seed-0
+evaluation and \CtlBaseDiff{} points [\CtlBaseDiffLow{}, \CtlBaseDiffHigh{}] from the mean of the
+four; it ends \CtlLongDiff{} points [\CtlLongDiffLow{}, \CtlLongDiffHigh{}] from the matched long
+arm, that is, below it. The matched long arm minus the original run on subset~1 is
+\CtlMixDiff{} points [\CtlMixDiffLow{}, \CtlMixDiffHigh{}]. The intervals are those of the rule
+fixed beforehand: they resample questions and add the run-to-run variation of the six main full
+runs, and the one against the mean of the four evaluations also the uncertainty of that mean. The
+rule, which uses the mean of the four, then gives
 ``\CtlDecision{}'': in this recipe the long traces add no harm beyond that of the fine-tuning
 itself, and the fall in accuracy comes with fine-tuning on either kind of data. The interval of
 the third comparison includes zero, but it extends below minus \SmallestEffect{} points, so by
@@ -660,8 +663,9 @@ run of the same subset and seed.
 
 \paragraph{Where the loss comes from.} The main runs cannot say whether the long traces or the
 fine-tuning itself lowers the accuracy. In the post-hoc control, full fine-tuning on short
-solutions ended \CtlBaseDiff{} points from the base model and \CtlLongDiff{} points from the
-matched run on long traces, so the rule gives ``\CtlDecision{}'': in this recipe the long traces
+solutions ended \CtlBaseSeedDiff{} points from the seed-0 evaluation of the base model (the
+reference of RQ1; \CtlBaseDiff{} from the mean of its four evaluations, the reference of the
+rule) and \CtlLongDiff{} points from the matched run on long traces, so the rule gives ``\CtlDecision{}'': in this recipe the long traces
 added no harm beyond that of the fine-tuning. A longer budget did not restore the accuracy either
 (\ExtFullDiff{} and \ExtLoraDiff{} points). The control varies the source and style of the
 traces together with their length, so it does not isolate length.
