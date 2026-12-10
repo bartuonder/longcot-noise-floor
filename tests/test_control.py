@@ -202,3 +202,22 @@ def test_the_report_says_which_steps_it_skipped_without_the_raw_outputs(tmp_path
     )
     out = capsys.readouterr().out
     assert control.NOTE_CONTROL in out and control.NOTE_EXTENSION in out
+
+
+def test_the_boxed_macros_count_correct_responses_with_several_values(tmp_path):
+    from scripts.tables import write_csv
+
+    write_csv(
+        tmp_path / "boxed_ambiguity.csv",
+        [
+            {"run_id": "a", "correct": 600, "multi_boxed": 1},
+            {"run_id": "b", "correct": 300, "multi_boxed": 5},
+        ],
+    )
+    from scripts.report import control
+
+    found = control.boxed_macros(tmp_path)
+    assert found["AuditBoxedCorrect"] == "900" and found["AuditBoxedMulti"] == "6"
+    assert found["AuditBoxedShare"] == "0.7"
+    assert (found["AuditBoxedMultiLow"], found["AuditBoxedMultiHigh"]) == ("1", "5")
+    assert control.boxed_macros(tmp_path / "none") == {}

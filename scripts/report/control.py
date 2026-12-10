@@ -247,6 +247,12 @@ AUDIT_NAMES = (
     "AuditWrongConfirmed",
     "AuditSwapN",
     "AuditSwapFlipped",
+    "AuditBoxedRuns",
+    "AuditBoxedCorrect",
+    "AuditBoxedMulti",
+    "AuditBoxedShare",
+    "AuditBoxedMultiLow",
+    "AuditBoxedMultiHigh",
 )
 NAMES = (
     *CONTROL_MACROS,
@@ -353,8 +359,27 @@ def audit_macros(analysis: Path) -> dict[str, str]:
     return result
 
 
+def boxed_macros(analysis: Path) -> dict[str, str]:
+    """Correct responses of the main evaluation with several different boxed values at the end."""
+    path = analysis / "boxed_ambiguity.csv"
+    rows = read_csv(path) if path.exists() else []
+    if not rows:
+        return {}
+    correct = sum(int(r["correct"]) for r in rows)
+    multi = [int(r["multi_boxed"]) for r in rows]
+    return {
+        "AuditBoxedRuns": str(len(rows)),
+        "AuditBoxedCorrect": f"{correct:,}",
+        "AuditBoxedMulti": str(sum(multi)),
+        "AuditBoxedShare": f"{100 * sum(multi) / correct:.1f}",
+        "AuditBoxedMultiLow": str(min(multi)),
+        "AuditBoxedMultiHigh": str(max(multi)),
+    }
+
+
 def macros(analysis: Path) -> dict[str, str]:
-    return control_macros(analysis) | extension_macros(analysis) | audit_macros(analysis)
+    found = control_macros(analysis) | extension_macros(analysis) | audit_macros(analysis)
+    return found | boxed_macros(analysis)
 
 
 def arms_table(analysis: Path) -> str:

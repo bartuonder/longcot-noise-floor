@@ -16,6 +16,7 @@ import numpy as np
 from scipy.stats import chi2, f
 
 from eval import decisions, finished, stats
+from scripts.report import boxed
 from scripts.report.analyze import CELLS, Study
 from scripts.tables import write_csv
 
@@ -207,6 +208,7 @@ def write(study: Study, out: Path) -> None:
     write_csv(out / "noise_models.csv", noise_model_rows(study))
     write_csv(out / "noise_sensitivity.csv", noise_sensitivity_rows(study))
     write_csv(out / "relative_loss.csv", relative_rows(study))
+    boxed.write(study.root, out)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
