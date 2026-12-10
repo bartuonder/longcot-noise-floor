@@ -50,6 +50,13 @@ class Result:
 
 
 RESULTS: list[Result] = []
+SKIPPED: list[str] = []
+
+
+def skip(what: str, why: str) -> None:
+    """Record a check that cannot run here, and say so; a missing raw file is not a failure."""
+    SKIPPED.append(what)
+    print(f"audit: SKIPPED {what}: {why}")
 
 
 def check(name: str, paper: float, mine: float, tolerance: float = 0.051) -> None:
@@ -1299,7 +1306,7 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
     long_file = extra / "longmatch/generations/full-longmatch-d1-t1/math500.jsonl"
     lora_job = extra / "short/short-lora-d1/generations"
     if not (short_job.exists() and long_file.exists() and lora_job.exists()):
-        print("audit: results/extra not present, short-solution control not recomputed")
+        skip("short-solution control", "raw data not in repo (results/extra/short, longmatch)")
         return
     short = [
         load_evaluation(short_job / f"full-short-d1-t{k}/math500.jsonl", False) for k in (1, 2)
@@ -1447,7 +1454,7 @@ def audit_control(study: Study, repo: Path, values: dict) -> None:
     try:
         import pyarrow.parquet as pq
     except ImportError:
-        print("audit: pyarrow missing, source shares not recomputed")
+        skip("source shares of the short set", "pyarrow missing")
         return
     for macro, name in (("CtlShareCnkShort", "short_subset1"), ("CtlShareCnkOriginal", "subset1")):
         sources = pq.read_table(repo / f"data/processed/{name}.parquet", columns=["source"])
@@ -1481,7 +1488,7 @@ def audit_extension(repo: Path, values: dict) -> dict:
     """
     folder = repo / "results/extra/extend/all"
     if not folder.exists():
-        print("audit: results/extra/extend/all not present, 32k continuation not recomputed")
+        skip("32k continuation", "raw data not in repo (results/extra/extend/all)")
         return {}
     try:
         from transformers import AutoTokenizer
@@ -1492,7 +1499,7 @@ def audit_extension(repo: Path, values: dict) -> dict:
         from eval.runner import grade_rows
         from eval.verifier import extract_answer
     except ImportError:
-        print("audit: transformers missing, 32k continuation not recomputed")
+        skip("32k continuation", "transformers missing")
         return {}
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=MODEL_REVISION)
     gold = {q.id: q.answer for q in load_questions("math500")}
@@ -1617,7 +1624,10 @@ def audit_hand_check(repo: Path, values: dict, finished: dict) -> None:
     """The mechanical columns of the hand check, recomputed from the responses, and its counts."""
     path = repo / "results/analysis/audit_continuation.csv"
     if not finished or not path.exists():
-        print("audit: hand check of the 32k grading not recomputed")
+        skip(
+            "hand check of the 32k grading",
+            "needs the 32k continuation files (raw data not in repo)",
+        )
         return
     from eval.benchmarks import load_questions
     from eval.verifier import grade
@@ -1711,6 +1721,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo = args.repo
     paper, runs = repo / "paper/generated", repo / "results/runs"
+    if not runs.exists():
+        print(
+            "audit: raw data not in repo: results/runs is missing. Fetch the generations "
+            "first (make reproduce-analysis); nothing was checked."
+        )
+        return 2
     values = macros(paper)
     study = Study(runs)
     audit_data(repo, values)
@@ -1734,6 +1750,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]
     print(f"{len(RESULTS)} numbers recomputed, {len(bad)} differ")
+    if SKIPPED:
+        print(
+            f"{len(SKIPPED)} checks skipped, raw data not in repo (results/extra): "
+            + "; ".join(SKIPPED)
+        )
     for r in bad:
         print(
             f"  DIFFERS {r.name}: paper {r.paper:g}, recomputed {r.mine:.4g} "
