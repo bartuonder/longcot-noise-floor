@@ -27,3 +27,6 @@ results/publish/
 results/extra/short/
 results/extra/longmatch/
 results/extra/extend/
+results/extra/short-control.*
+results/extra/short-partial.json
+results/extra/audit-samples-32k.md
