@@ -22,7 +22,9 @@ from src.common.files import atomic_write_text
 OWNER = "Bartu0nder"
 DATASET = f"{OWNER}/longcot-noise-floor-generations"
 CODE = "https://github.com/bartuonder/longcot-noise-floor"
-DOI_LINE = "Paper and code: https://doi.org/10.5281/zenodo.25068432"
+DOI_LINE = (
+    "Paper: https://doi.org/10.5281/zenodo.25069535. Code: https://doi.org/10.5281/zenodo.25068432"
+)
 TRAINING_DATA = "open-r1/OpenR1-Math-220k"
 BASES = {
     "base-0.5b": ("0.5b", "Qwen/Qwen2.5-0.5B-Instruct"),

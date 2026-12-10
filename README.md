@@ -2,6 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25068432.svg)](https://doi.org/10.5281/zenodo.25068432)
 
+Paper (preprint): https://doi.org/10.5281/zenodo.25069535 · PDF: [paper/longcot-noise-floor-paper.pdf](paper/longcot-noise-floor-paper.pdf)
+
 How much is seed noise, truncation, and adapter choice?
 
 Bartu Önder, independent researcher
@@ -76,7 +78,7 @@ Limits:
 
 - The models were trained on shorter sequences, so what lies beyond that length is outside the training distribution; nothing is said about a model trained on longer sequences.
 - Looping responses were not continued, and no budget beyond this one doubling was tried.
-- In a hand check of 10 responses that are correct after the continuation, 1 was graded correct although it concludes that three values are solutions, and a derivation of the answer could be followed in only 1, so part of the gain is answers that were not derived.
+- In a hand check of 10 responses that are correct after the continuation, reading the end of each rather than every step, 1 was graded correct although it concludes that three values are solutions. A derivation that leads to the answer could be followed in only 1 of the 10; in the others the response contradicts itself or says that the problem is flawed and then gives an answer. In this sample, then, part of the gain is answers that were not derived.
 - The main evaluation grades by the same rule. Of its 3,882 correct responses (base model and twelve main runs), 26 (0.7%) name more than one different boxed value after the closing think tag. This bounds the uncertainty of the rule from above; it is not a false-positive rate.
 <!-- posthoc:end -->
 
@@ -182,6 +184,8 @@ All repositories are under [huggingface.co/Bartu0nder](https://huggingface.co/Ba
 
 ## Citation
 
+The code archive:
+
 ```bibtex
 @software{onder_longcot_2026,
   author    = {{\"O}nder, Bartu},
@@ -195,8 +199,22 @@ All repositories are under [huggingface.co/Bartu0nder](https://huggingface.co/Ba
 ```
 
 This DOI covers all versions; the one of v1.0 alone is
-[10.5281/zenodo.25068433](https://doi.org/10.5281/zenodo.25068433). The same metadata is in
-[CITATION.cff](CITATION.cff).
+[10.5281/zenodo.25068433](https://doi.org/10.5281/zenodo.25068433).
+
+The paper (preprint):
+
+```bibtex
+@misc{onder_longcot_paper_2026,
+  author    = {{\"O}nder, Bartu},
+  title     = {Long-{CoT} Degradation in Small Models: How Much Is Seed Noise, Truncation, and Adapter Choice?},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25069535},
+  note      = {Preprint}
+}
+```
+
+[CITATION.cff](CITATION.cff) names the paper as the preferred citation.
 
 ## License
 

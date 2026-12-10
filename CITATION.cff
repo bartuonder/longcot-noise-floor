@@ -9,6 +9,15 @@ authors:
     family-names: Önder
 license: MIT
 doi: 10.5281/zenodo.25068432
+preferred-citation:
+  type: article
+  status: preprint
+  title: "Long-CoT Degradation in Small Models: How Much Is Seed Noise, Truncation, and Adapter Choice?"
+  authors:
+    - given-names: Bartu
+      family-names: Önder
+  year: 2026
+  doi: 10.5281/zenodo.25069535
 repository-code: "https://github.com/bartuonder/longcot-noise-floor"
 abstract: >-
   A preregistered, multi-seed replication of long chain-of-thought degradation in small

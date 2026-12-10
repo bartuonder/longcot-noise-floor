@@ -648,10 +648,12 @@ def readme_posthoc(values: Mapping[str, str]) -> str:
         "sequences.",
         "- Looping responses were not continued, and no budget beyond this one doubling was tried.",
         f"- In a hand check of {v['AuditCorrectN']} responses that are correct after the "
-        f"continuation, {v['AuditCorrectFalsePositive']} was graded correct although it "
-        "concludes that three values are solutions, and a derivation of the answer could be "
-        f"followed in only {v['AuditCorrectConsistent']}, so part of the gain is answers that "
-        "were not derived.",
+        "continuation, reading the end of each rather than every step, "
+        f"{v['AuditCorrectFalsePositive']} was graded correct although it concludes that three "
+        "values are solutions. A derivation that leads to the answer could be followed in only "
+        f"{v['AuditCorrectConsistent']} of the {v['AuditCorrectN']}; in the others the response "
+        "contradicts itself or says that the problem is flawed and then gives an answer. In "
+        "this sample, then, part of the gain is answers that were not derived.",
         f"- The main evaluation grades by the same rule. Of its {v['AuditBoxedCorrect']} correct "
         f"responses (base model and twelve main runs), {v['AuditBoxedMulti']} "
         f"({v['AuditBoxedShare']}%) name more than one different boxed value after the closing "
