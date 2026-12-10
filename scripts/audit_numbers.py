@@ -10,6 +10,12 @@ more resamples, so they agree within resampling noise, not exactly.
 
 Not recomputed: grading itself (the stored `grade` of each response is used), the REML
 variance components, and teacher-forced NLL (copied from the GPU measurement).
+
+The post-hoc controls read `results/extra` (raw outputs that are not released): the
+short-solution control is recomputed from the generations, training logs and data files, and
+the counts of the 32k continuation from the continuation files; both are skipped, with a
+note, when that folder is missing. The accuracy of the 32k continuation needs grading and is
+not recomputed.
 """
 
 import argparse
@@ -1249,6 +1255,249 @@ def audit_data(root: Path, values: dict) -> None:
         check(macro, number(values[macro]), len(ids) - 1, 0)
 
 
+# ---------------------------------------------------------------------------- post-hoc controls
+
+RUN_SD = 0.008  # run-to-run standard deviation fixed in the deviations, in accuracy
+SMALLEST_EFFECT = 0.02
+
+
+def jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def difference_interval(
+    first: np.ndarray, second: np.ndarray, runs: Sequence[int], base_se: float = 0.0
+) -> tuple[float, float, float]:
+    """Mean difference and the interval of the rule fixed beforehand."""
+    diff = first - second
+    resampled = diff[draws(len(diff), SEED + 5)].mean(axis=1)
+    se = float(
+        np.sqrt(resampled.std(ddof=1) ** 2 + RUN_SD**2 * sum(1 / n for n in runs) + base_se**2)
+    )
+    return float(diff.mean()), float(diff.mean() - 1.96 * se), float(diff.mean() + 1.96 * se)
+
+
+def curve_numbers(folder: Path) -> tuple[float, float, int, float]:
+    """Mean training loss of the last 100 steps, the lowest validation loss, its step, the last."""
+    losses = [float(r["loss"]) for r in csv_rows(folder / "metrics.csv")]
+    validation = {int(r["step"]): float(r["loss"]) for r in csv_rows(folder / "validation.csv")}
+    best = min(validation, key=lambda step: validation[step])
+    return float(np.mean(losses[-100:])), validation[best], best, validation[max(validation)]
+
+
+def audit_control(study: Study, repo: Path, values: dict) -> None:
+    """The short-solution control: arms, differences, decision rule, losses and data shares.
+
+    Needs the raw outputs under `results/extra`, which are not released; without them the
+    committed values stay unchecked.
+    """
+    extra, paper = repo / "results/extra", repo / "paper/generated"
+    short_job = extra / "short/short-full-d1/generations"
+    long_file = extra / "longmatch/generations/full-longmatch-d1-t1/math500.jsonl"
+    lora_job = extra / "short/short-lora-d1/generations"
+    if not (short_job.exists() and long_file.exists() and lora_job.exists()):
+        print("audit: results/extra not present, short-solution control not recomputed")
+        return
+    short = [
+        load_evaluation(short_job / f"full-short-d1-t{k}/math500.jsonl", False) for k in (1, 2)
+    ]
+    lora_short = [
+        load_evaluation(lora_job / f"lora-short-d1-t{k}/math500.jsonl", False) for k in (1, 2)
+    ]
+    longmatch = load_evaluation(long_file, False)
+    original = study.get("full-d1-t1")
+    lora_long = [study.get(f"lora-d1-t{k}") for k in (1, 2)]
+    base = [study.get("base-0.5b", seed) for seed in (0, 1, 2, 3)]
+    mean = lambda evaluations: np.mean([e.correct for e in evaluations], axis=0)  # noqa: E731
+    base_four = mean(base)
+    base_se = float(np.std([e.accuracy for e in base], ddof=1) / np.sqrt(len(base)))
+    comparisons = {
+        "CtlBaseDiff": difference_interval(mean(short), base_four, [2], base_se),
+        "CtlBaseSeedDiff": difference_interval(mean(short), base[0].correct, [2]),
+        "CtlLongDiff": difference_interval(mean(short), longmatch.correct, [2, 1]),
+        "CtlMixDiff": difference_interval(longmatch.correct, original.correct, [1, 1]),
+        "CtlLoraDiff": difference_interval(mean(lora_short), mean(lora_long), [2, 2]),
+    }
+    for name, (point, low, high) in comparisons.items():
+        check(name, number(values[name]), 100 * point)
+        check(f"{name}Low", number(values[f"{name}Low"]), 100 * low, 0.2)
+        check(f"{name}High", number(values[f"{name}High"]), 100 * high, 0.2)
+    (_, _, base_high), (_, long_low, long_high), (_, mix_low, mix_high) = (
+        comparisons["CtlBaseDiff"],
+        comparisons["CtlLongDiff"],
+        comparisons["CtlMixDiff"],
+    )
+    base_low = comparisons["CtlBaseDiff"][1]
+    outcome = (
+        "mixed"
+        if base_high < -SMALLEST_EFFECT and long_low > SMALLEST_EFFECT
+        else "traces_and_style"
+        if long_low > SMALLEST_EFFECT and base_low > -SMALLEST_EFFECT
+        else "general_sft"
+        if base_high < -SMALLEST_EFFECT and long_high < SMALLEST_EFFECT
+        else "undecided"
+    )
+    check(
+        "CtlDecision (the rule applied again)",
+        1,
+        float(values["CtlDecision"] == outcome.replace("_", r"\_")),
+        0,
+    )
+    influential = mix_low < -SMALLEST_EFFECT or mix_high > SMALLEST_EFFECT
+    check(
+        "CtlMixVerdict",
+        1,
+        float(values["CtlMixVerdict"] == ("influential" if influential else "not influential")),
+        0,
+    )
+
+    for macro, found in (
+        ("CtlAccShort", np.mean([e.accuracy for e in short])),
+        ("CtlAccLongmatch", longmatch.accuracy),
+        ("CtlAccOriginal", original.accuracy),
+        ("CtlAccBaseSeed", base[0].accuracy),
+        ("CtlAccBaseFour", np.mean([e.accuracy for e in base])),
+        ("CtlLoraShortAcc", np.mean([e.accuracy for e in lora_short])),
+        ("CtlLoraLongAcc", np.mean([e.accuracy for e in lora_long])),
+    ):
+        check(macro, number(values[macro]), 100 * found)
+    for macro, found in (
+        ("CtlTokensShort", np.mean([e.tokens.mean() for e in short])),
+        ("CtlTokensLongmatch", longmatch.tokens.mean()),
+        ("CtlTokensOriginal", original.tokens.mean()),
+    ):
+        check(macro, number(values[macro]), found, 0.51)
+
+    arms = {
+        "Base model, seed-0 evaluation": [base[0]],
+        "Base model, four evaluations": base,
+        "Full, short solutions (seeds 1, 2)": short,
+        "Full, long traces, same problems (seed 1)": [longmatch],
+        "Full, long traces, subset 1 (seed 1)": [original],
+        "LoRA, short solutions (seeds 1, 2)": lora_short,
+        "LoRA, long traces, subset 1 (seeds 1, 2)": lora_long,
+    }
+    for row in table_rows(paper / "table_control.tex"):
+        group = arms[row[0]]
+        label = row[0]
+        finished = sum(e.finished_n.sum() for e in group)
+        total = sum(len(e.finished_n) * 4 for e in group)
+        check(f"control table runs {label}", float(row[1]), len(group), 0)
+        check(
+            f"control table accuracy {label}",
+            float(row[2]),
+            100 * np.mean([e.accuracy for e in group]),
+        )
+        check(
+            f"control table finished {label}",
+            float(row[3]),
+            100 * sum(e.finished_c.sum() for e in group) / finished,
+        )
+        check(f"control table cut off {label}", float(row[4]), 100 * (1 - finished / total))
+        check(
+            f"control table tokens {label}",
+            number(row[5]),
+            float(np.mean([e.tokens.mean() for e in group])),
+            0.51,
+        )
+
+    short_curves = [curve_numbers(extra / "short/short-full-d1" / f"train-t{k}") for k in (1, 2)]
+    long_curve = curve_numbers(extra / "longmatch/train")
+    original_curves = [curve_numbers(repo / f"results/runs/full-d1-t{k}/train") for k in (1, 2)]
+    check(
+        "CtlTrainShort",
+        number(values["CtlTrainShort"]),
+        np.mean([c[0] for c in short_curves]),
+        0.0051,
+    )
+    check("CtlTrainLongmatch", number(values["CtlTrainLongmatch"]), long_curve[0], 0.00051)
+    check(
+        "CtlTrainOriginal",
+        number(values["CtlTrainOriginal"]),
+        np.mean([c[0] for c in original_curves]),
+        0.00051,
+    )
+    check(
+        "CtlValMinShort",
+        number(values["CtlValMinShort"]),
+        np.mean([c[1] for c in short_curves]),
+        0.0051,
+    )
+    check(
+        "CtlValMinStepShort",
+        number(values["CtlValMinStepShort"]),
+        np.mean([c[2] for c in short_curves]),
+        0,
+    )
+    check(
+        "CtlValEndShort",
+        number(values["CtlValEndShort"]),
+        np.mean([c[3] for c in short_curves]),
+        0.0051,
+    )
+    check("CtlValMinLongmatch", number(values["CtlValMinLongmatch"]), long_curve[1], 0.0051)
+    check("CtlValEndLongmatch", number(values["CtlValEndLongmatch"]), long_curve[3], 0.0051)
+
+    ids = csv_rows(extra / "short-data.ids.csv")
+    check("CtlKept", number(values["CtlKept"]), sum(r["origin"] == "d1" for r in ids), 0)
+    check("CtlAdded", number(values["CtlAdded"]), sum(r["origin"] == "added" for r in ids), 0)
+    try:
+        import pyarrow.parquet as pq
+    except ImportError:
+        print("audit: pyarrow missing, source shares not recomputed")
+        return
+    for macro, name in (("CtlShareCnkShort", "short_subset1"), ("CtlShareCnkOriginal", "subset1")):
+        sources = pq.read_table(repo / f"data/processed/{name}.parquet", columns=["source"])
+        sources = sources.column("source").to_pylist()
+        check(macro, number(values[macro]), 100 * sources.count("cn_k12") / len(sources), 0.51)
+
+
+def audit_extension(repo: Path, values: dict) -> None:
+    """The counts of the 32k continuation, from the raw files (accuracy needs grading and is not
+    recomputed here): continued responses, those that finished, looped or are still unfinished."""
+    folder = repo / "results/extra/extend/all"
+    if not folder.exists():
+        print("audit: results/extra/extend/all not present, 32k counts not recomputed")
+        return
+    totals: dict[str, dict[str, int]] = {}
+    for run_dir in sorted(folder.iterdir()):
+        run = run_dir.name
+        base = repo / "results/runs" / ("base-eval" if run == "base-0.5b" else run)
+        raw = {
+            (r["question_id"], r["sample_index"]): r
+            for r in jsonl(base / "generations" / run / "math500.raw.jsonl")
+        }
+        method = "Base" if run == "base-0.5b" else "Full" if run.startswith("full-") else "Lora"
+        found = totals.setdefault(
+            method, dict.fromkeys(("Runs", "Continued", "Finished", "Looping", "Unfinished"), 0)
+        )
+        extension = jsonl(run_dir / "math500.extend.jsonl")
+        unique = {(e["question_id"], e["sample_index"]): e for e in extension}
+        expected = sum(
+            r["finish_reason"] == "length" and not has_loop(r["token_ids"]) for r in raw.values()
+        )
+        check(
+            f"32k {run} continued responses equal those cut off and not looping",
+            len(unique),
+            expected,
+            0,
+        )
+        found["Runs"] += 1
+        for key, e in unique.items():
+            ids = [*raw[key]["token_ids"], *e["new_token_ids"]]
+            if e["finish_reason"] == "stop":
+                found["Finished"] += 1
+            elif has_loop(ids):
+                found["Looping"] += 1
+            else:
+                found["Unfinished"] += 1
+            found["Continued"] += 1
+    for method, found in totals.items():
+        for name, count in found.items():
+            check(f"Ext{method}{name}", number(values[f"Ext{method}{name}"]), count, 0)
+    check("ExtRunsDone", number(values["ExtRunsDone"]), sum(f["Runs"] for f in totals.values()), 0)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path("."))
@@ -1270,6 +1519,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_noise_sources(study, models, values)
     audit_relative_loss(study, models, values)
     audit_luo(study, models, values, repo)
+    audit_control(study, repo, values)
+    audit_extension(repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
     bad = [r for r in RESULTS if not r.ok]
