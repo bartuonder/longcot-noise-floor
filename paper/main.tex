@@ -49,22 +49,23 @@ How Much Is Seed Noise, Truncation, and Adapter Choice?}
 \maketitle
 
 \begin{abstract}
-Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported
-to lower their math accuracy; we repeat this under our own protocol for Qwen2.5-0.5B-Instruct with full
-fine-tuning and LoRA at one data size only (\SubsetSize{} examples), with several subsets and
-seeds, under decision rules written down before the trained models were evaluated and fixed by
-git tags. The base accuracy on MATH-500 is \BaseAccuracy\%; full fine-tuning changes it by
-\DeltaFull{} points and LoRA by \DeltaLora{} (degradation: \VerdictOne{}; LoRA degrading less:
-\VerdictThree{}), and unfinished responses account for a share \TruncationShare{} of the loss
-(\VerdictFour{}, rule fixed beforehand). With six runs per type, run-to-run variation could not
-be distinguished from evaluation noise (ratio of standard deviations \SigmaRatioFull{}
-[\SigmaRatioFullLow{}, \SigmaRatioFullHigh{}] for full fine-tuning, \SigmaRatioLora{}
-[\SigmaRatioLoraLow{}, \SigmaRatioLoraHigh{}] for LoRA), and the RQ2 verdict ``\VerdictTwo{}''
-rests only on reversals of single pairs of runs. A correct answer costs \CostRatioLow{} to
-\CostRatioHigh{} times the tokens of the base model, and quantization costs accuracy in some
-schemes, most with 4-bit AWQ. The system and quantization measurements are exploratory; the
-reservations on the truncation share and on the serving stack are stated once in
-Section~\ref{sec:results}.
+Fine-tuning small instruction-tuned models on long chain-of-thought traces was reported to lower
+their math accuracy; we repeat this for Qwen2.5-0.5B-Instruct, with full fine-tuning and LoRA on
+\SubsetSize{} examples, several data subsets and seeds, under decision rules fixed by git tags
+before the trained models were evaluated. On MATH-500, with a base accuracy of \BaseAccuracy\%,
+full fine-tuning changes accuracy by \DeltaFull{} points and LoRA by \DeltaLora{} (RQ1,
+degradation: \VerdictOne{}), and LoRA does not degrade less than full fine-tuning (RQ3:
+\VerdictThree{}; an advantage of \SmallestEffect{} points is excluded). With six runs per type,
+run-to-run variation could not be told apart from evaluation noise (RQ2: ``\VerdictTwo{}'',
+resting on reversals of single pairs of runs); unfinished responses account for a share
+\TruncationShare{} of the loss (RQ4: \VerdictFour{}), yet continuing them to \ExtLimit{} tokens
+changes accuracy by only \ExtFullDiff{} (full) and \ExtLoraDiff{} (LoRA) points. A post-hoc
+control with short solutions, for full fine-tuning, ends \CtlBaseDiff{} points from the base model
+and \CtlLongDiff{} points from a matched run on long traces, so the fall comes with fine-tuning itself
+and not with long traces in this recipe (``\CtlDecision{}''). A correct answer costs
+\CostRatioLow{} to \CostRatioHigh{} times the tokens of the base model (RQ5), quantization costs
+accuracy in some schemes, most with 4-bit AWQ, and one 1.5B LoRA run lost less (RQ6, exploratory);
+the reservations are stated once in Section~\ref{sec:results}.
 \end{abstract}
 
 \section{Introduction}
@@ -76,7 +77,17 @@ We found no repeated runs or variance estimates reported in that study (the arXi
 single run reverse a comparison (RQ2); does LoRA degrade less than full fine-tuning (RQ3);
 how much of the loss is explained by responses that do not finish (RQ4); what does a
 correct answer cost, and does quantization hurt long answers more (RQ5); and is the effect
-smaller in a larger model (RQ6, exploratory, one run).
+smaller in a larger model (RQ6, exploratory, one run). After the main results were known we added
+two post-hoc analyses: a control that fine-tunes on short solutions instead of long traces, to
+ask whether the loss comes from the traces or from fine-tuning on this recipe, and a continuation
+of the unfinished responses to \ExtLimit{} tokens, to ask whether a longer budget restores the
+accuracy. In short: degradation appears (RQ1: \VerdictOne{}); LoRA does not degrade less (RQ3:
+\VerdictThree{}); run-to-run variation could not be told apart from evaluation noise with six runs
+per type (RQ2: ``\VerdictTwo{}''); the loss is \VerdictFour{} by the preregistered accounting
+(RQ4), but a longer budget does not restore the accuracy; the control gives ``\CtlDecision{}'' for
+full fine-tuning; a correct answer costs more tokens, and quantization costs accuracy in some
+schemes without a specific loss for long answers (RQ5); and the one 1.5B run lost less (RQ6).
+Section~\ref{sec:results} gives the verdicts and states the reservations once.
 
 \section{Related work}
 Long chain-of-thought reasoning has been elicited from large models with reinforcement
@@ -209,8 +220,9 @@ We tested one longer budget (the continuation to \ExtLimit{} tokens below) and i
 the accuracy; another decoding setup, or a model trained on longer sequences, was not tried. Second, every quantization result refers to
 the serving stack of this study, vLLM \VllmVersion{} on its Triton path with our scale patch
 for the FP8 key-value cache, and may not hold for other stacks. Third, rows and paragraphs
-marked post-hoc or exploratory were added after the results were seen and are listed with their
-dates in Appendix~\ref{app:dev}; the verdicts of the preregistered rules do not depend on them.
+marked post-hoc or exploratory (among them the short-solution control and the continuation to
+\ExtLimit{} tokens) were added after the results were seen and are listed with their dates in
+Appendix~\ref{app:dev}; the verdicts of the preregistered rules do not depend on them.
 
 \paragraph{RQ1, degradation.} Verdict: \VerdictOne{}. Full runs meeting all three
 conditions: \RunsCounted{}. Mean difference from base over full runs: \DeltaFull{} points
@@ -646,6 +658,14 @@ answer cost between \CostRatioLow{} and \CostRatioHigh{} times more tokens than 
 model. At 1.5B the one LoRA run lost \DeltaLarge{} points, a smaller loss than the 0.5B LoRA
 run of the same subset and seed.
 
+\paragraph{Where the loss comes from.} The main runs cannot say whether the long traces or the
+fine-tuning itself lowers the accuracy. In the post-hoc control, full fine-tuning on short
+solutions ended \CtlBaseDiff{} points from the base model and \CtlLongDiff{} points from the
+matched run on long traces, so the rule gives ``\CtlDecision{}'': in this recipe the long traces
+added no harm beyond that of the fine-tuning. A longer budget did not restore the accuracy either
+(\ExtFullDiff{} and \ExtLoraDiff{} points). The control varies the source and style of the
+traces together with their length, so it does not isolate length.
+
 \paragraph{Adapter choice and noise.} We did not find that LoRA degrades less than full
 fine-tuning: the matched difference is \LoraMinusFull{} points [\LoraMinusFullLow{},
 \LoraMinusFullHigh{}], an interval that includes zero. The two methods also differ in learning
@@ -661,8 +681,8 @@ could not be told apart from this noise, yet single runs reversed some compariso
 methods and between data subsets. A drop as large as the one
 above is far outside this noise; differences of a point or two between single runs are not.
 
-\paragraph{Quantization.} Quantization did cost accuracy for some schemes. In this serving
-stack of this study, FP8 weights cost nothing we could detect, the FP8 key-value cache cost the base and LoRA models several points (\QuantBaseKv{}
+\paragraph{Quantization.} Quantization did cost accuracy for some schemes: FP8 weights cost
+nothing we could detect, the FP8 key-value cache cost the base and LoRA models several points (\QuantBaseKv{}
 and \QuantLoraKv{}) and 4-bit AWQ the most (\QuantBaseAwq{} for the base model). The data do not
 show that the loss was concentrated in long answers: the long-minus-short interval was below
 zero in \QuantPreLongWorse{} of \QuantPreVariants{} preregistered pairs of model and scheme
@@ -670,8 +690,7 @@ zero in \QuantPreLongWorse{} of \QuantPreVariants{} preregistered pairs of model
 supported in this setup. The longest tercile has little accuracy to lose after training
 (\QuantLongFloorLow{} to \QuantLongFloorHigh\% in bf16), so this measurement cannot say whether
 quantization hurts the long answers of a model that solves more of them. The result for RQ5b
-is therefore a weak test of the hypothesis, not evidence against it, and we do not draw a
-conclusion from it in the abstract.
+is therefore a weak test of the hypothesis, not evidence against it.
 
 \paragraph{What we did not measure.} We studied supervised fine-tuning only; reinforcement
 learning, mixed traces and other training methods were not tried (shorter solutions only in the
@@ -683,13 +702,20 @@ The system measurements describe the GPUs and software versions named in the tab
 
 \section{Conclusion}
 Under rules fixed before training, long chain-of-thought fine-tuning of Qwen2.5-0.5B-Instruct
-lowered MATH-500 accuracy in every full run, and the rise in responses that never finish
-was larger than the loss itself (an accounting measure); LoRA did not degrade less than full fine-tuning. Run-to-run variation
-could not be distinguished from evaluation noise (ratios \SigmaRatioFull{} and
-\SigmaRatioLora{}), although single pairs of runs reversed some comparisons between adapters
-and between data subsets, so differences of a point or two between single runs should not be
-read as effects. In the serving stack of this study, quantization lost accuracy in some schemes, but the data do not show a specific loss for long
-answers, whose bf16 accuracy leaves little to lose.
+lowered MATH-500 accuracy in every full run (RQ1: \VerdictOne{}), and LoRA did not degrade less
+(RQ3: \VerdictThree{}; an advantage of \SmallestEffect{} points is excluded). Run-to-run variation
+could not be distinguished from evaluation noise with six runs per type (RQ2: ``\VerdictTwo{}''),
+although single pairs of runs reversed some comparisons between adapters and between data subsets,
+so differences of a point or two between single runs should not be read as effects. The rise in
+responses that never finish was larger than the loss itself (RQ4: \VerdictFour{}), but continuing
+them to \ExtLimit{} tokens did not restore the accuracy: a longer budget is not a remedy for these
+models. A post-hoc control gives ``\CtlDecision{}'' for full fine-tuning: long traces added no harm
+beyond that of the fine-tuning itself in this recipe, and the fall in accuracy comes with
+fine-tuning on short solutions as well. A correct answer cost \CostRatioLow{} to \CostRatioHigh{}
+times more tokens than from the base model (RQ5); quantization lost accuracy in some schemes, most
+with 4-bit AWQ, and the data do not show a specific loss for long answers, whose bf16 accuracy
+leaves little to lose. The one 1.5B LoRA run lost less than its 0.5B counterpart (RQ6,
+exploratory).
 
 \section{Limitations}
 \begin{itemize}
