@@ -53,6 +53,7 @@ def test_system_table_has_units_in_headers_and_the_pod_in_the_note():
     # The pods are named in the note of the serving table, the price in this one.
     assert all(pod not in note for pod in {r["pod_id"] for r in rows})
     assert r"\$0.89 per hour" in note and "tab:system_quantization_serving" in note
+    assert note.endswith("use 8 samples per question, while the main results are avg@4.")
     _, serving_note = system.system_table(SYSTEM / "quantization.csv", "quantization_serving")
     assert all(pod in serving_note for pod in {r["pod_id"] for r in rows})
     assert "30.3" in body and "0.303" not in body  # accuracy is shown in percent

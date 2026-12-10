@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from eval.benchmarks import BENCHMARKS
 from scripts.report import tex
 from scripts.tables import read_csv
 
@@ -270,9 +271,16 @@ def system_table(
         notes.append("Pods: see the note of Table~\\ref{tab:system_quantization_serving}")
     elif "pod_id" in rows[0]:
         notes.append(pod_note(rows))
-    return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), "; ".join(
-        notes
-    ) + "."
+    note = "; ".join(notes) + "."
+    if spec == "quantization":
+        # These runs are not at the k of the main results.
+        counts = sorted({int(r["samples_per_question"]) for r in rows})
+        shown = " or ".join(str(n) for n in counts)
+        note += (
+            f" The quantization measurements use {shown} samples per question, while the main "
+            f"results are avg@{BENCHMARKS['math500'].samples}."
+        )
+    return tex.table(header, body, "".join("r" if n else "l" for n in numeric)), note
 
 
 GPU_PREFIX = "NVIDIA "
