@@ -172,3 +172,23 @@ def test_the_limit_of_the_continuation_is_the_one_that_was_run():
 
     assert control.EXTENSION_LIMIT == extend.TOTAL_LIMIT
     assert control.extension_macros(Path("none"))["ExtLimit"] == "32,768"
+
+
+def test_extension_table_has_one_row_per_run(tmp_path):
+    write_csv(
+        tmp_path / "extension.csv",
+        [
+            {
+                "run_id": "full-d1-t1",
+                "continued": 387,
+                "continued_finished": 158,
+                "continued_looping": 67,
+                "continued_unfinished": 162,
+                "accuracy_16k": 0.1475,
+                "accuracy_32k": 0.1505,
+            }
+        ],
+    )
+    body = control.extension_table(tmp_path)
+    assert "full-d1-t1 & 387 & 158 & 67 & 162 & 14.8 & 15.0 & +0.30 \\\\" in body
+    assert control.extension_table(tmp_path / "none").count("\\\\") == 1

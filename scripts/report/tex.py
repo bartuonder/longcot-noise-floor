@@ -758,6 +758,7 @@ def build(analysis: Path, results: Path, docs: Path, out: Path) -> dict[str, str
         "reversal": reversal_table,
         "quantization_terciles": detail.terciles_table,
         "control": control.arms_table,
+        "extension": control.extension_table,
     }
     for name, make in tables.items():
         atomic_write_text(out / f"table_{name}.tex", tied_minus(make(analysis)))

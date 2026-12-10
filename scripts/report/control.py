@@ -377,6 +377,29 @@ def arms_table(analysis: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def extension_table(analysis: Path) -> str:
+    """One row per continued run: the responses by outcome and the accuracy at both lengths."""
+    path = analysis / "extension.csv"
+    rows = read_csv(path) if path.exists() else []
+    lines = [
+        r"\begin{tabular}{lrrrrrrr}",
+        r"\toprule",
+        r"Run & Continued & Finished & Loop & Cut off & Before (\%) & After (\%) "
+        r"& Change (pts) \\",
+        r"\midrule",
+    ]
+    for r in rows:
+        change = float(r["accuracy_32k"]) - float(r["accuracy_16k"])
+        lines.append(
+            f"{r['run_id']} & {int(float(r['continued'])):,} & "
+            f"{int(float(r['continued_finished'])):,} & {int(float(r['continued_looping'])):,} & "
+            f"{int(float(r['continued_unfinished'])):,} & {points(r['accuracy_16k'])} & "
+            f"{points(r['accuracy_32k'])} & {100 * change:+.2f} \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=Path, default=Path("results/runs"))
