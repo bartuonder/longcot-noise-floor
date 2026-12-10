@@ -91,3 +91,14 @@ def test_the_audit_skips_the_raw_data_that_is_not_in_the_repository(tmp_path, ca
 def test_the_audit_says_when_the_generations_are_missing(tmp_path, capsys):
     assert audit.main(["--repo", str(tmp_path)]) == 2
     assert "raw data not in repo" in capsys.readouterr().out
+
+
+def test_several_different_boxed_values_are_counted_in_the_final_part_only():
+    from scripts.report import boxed
+
+    text = r"think \boxed{1} \boxed{2} </think> so \boxed{ 3 } and \boxed{3}"
+    assert not boxed.is_multi(text)
+    assert boxed.is_multi(r"</think> \boxed{\frac{1}{2}} then \boxed{1/2}")
+    assert not boxed.is_multi(r"no tag \boxed{4}")
+    assert audit.boxed_values(r"\boxed{a{b}c} \boxed{ d e }") == ["a{b}c", "de"]
+    assert audit.boxed_values(text) == boxed.boxed_values(text)

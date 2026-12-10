@@ -1702,6 +1702,44 @@ def audit_hand_check(repo: Path, values: dict, finished: dict) -> None:
     )
 
 
+def boxed_values(text: str) -> list[str]:
+    """Every complete `\\boxed{...}` of a text, without spaces (own brace matching)."""
+    found, at = [], 0
+    while (at := text.find("\\boxed{", at)) != -1:
+        start, depth, i = at + 7, 1, at + 7
+        while i < len(text) and depth:
+            if text[i] == "\\":
+                i += 2
+                continue
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            i += 1
+        if depth == 0:
+            found.append("".join(text[start : i - 1].split()))
+        at = start
+    return found
+
+
+def audit_boxed(study: Study, values: dict) -> None:
+    """Correct responses of the main evaluation with several different boxed values at the end."""
+    runs = ["base-0.5b"] + [
+        f"{m}-d{d}-t{t}" for m in ("full", "lora") for d in (1, 2, 3) for t in (1, 2)
+    ]
+    correct, multi = [], []
+    for run in runs:
+        rows = [r for r in jsonl(study.paths[(run, 0, "math500")]) if r["grade"] == "correct"]
+        tails = [r["text"].rsplit("</think>", 1)[-1] for r in rows]
+        correct.append(len(rows))
+        multi.append(sum(len(set(boxed_values(t))) > 1 for t in tails))
+    check("AuditBoxedRuns", number(values["AuditBoxedRuns"]), len(runs), 0)
+    check("AuditBoxedCorrect", number(values["AuditBoxedCorrect"]), sum(correct), 0)
+    check("AuditBoxedMulti", number(values["AuditBoxedMulti"]), sum(multi), 0)
+    check(
+        "AuditBoxedShare", number(values["AuditBoxedShare"]), 100 * sum(multi) / sum(correct), 0.05
+    )
+    check("AuditBoxedMultiLow", number(values["AuditBoxedMultiLow"]), min(multi), 0)
+    check("AuditBoxedMultiHigh", number(values["AuditBoxedMultiHigh"]), max(multi), 0)
+
+
 def audit_paper_text(repo: Path, values: dict) -> None:
     """The abstract has at most 200 words once its macros are filled in."""
     source = (repo / "paper/main.tex").read_text(encoding="utf-8")
@@ -1745,6 +1783,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit_control(study, repo, values)
     finished = audit_extension(repo, values)
     audit_hand_check(repo, values, finished)
+    audit_boxed(study, values)
     audit_paper_text(repo, values)
     audit_serving(study, paper)
     audit_system(repo / "results", values)
